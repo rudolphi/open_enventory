@@ -1,18 +1,22 @@
 # Start:  docker compose up -d --build     then open http://localhost:8080 and log in as root
 # Stop:   docker compose down               (the database stays in the oe-db volume)
+# Settings in .env: OE_ROOT_PASSWORD (required), OE_PORT (optional, default 127.0.0.1:8080 = only this computer;
+# on a server keep it on 127.0.0.1 and put a web server with HTTPS in front, see README)
 services:
   open-enventory:
     build:
       context: .
       dockerfile: docker/Dockerfile
     ports:
-      - "127.0.0.1:8080:80"   # only reachable from this computer
+      - "${OE_PORT:-127.0.0.1:8080}:80"
     environment:
       OE_ROOT_PASSWORD: ${OE_ROOT_PASSWORD:?set OE_ROOT_PASSWORD in .env}
     volumes:
       - oe-db:/var/lib/mysql
-      # Development: the code folder is mounted, so edits show up without rebuilding.
+      # The code folder is mounted: edits and "git pull" show up without rebuilding the image.
       - ./open_enventory_2026-10-29:/var/www/html
+      # Maintenance scripts (tools/regenerate_reaction_images.php), read-only.
+      - ./tools:/var/www/tools:ro
     restart: unless-stopped
 
 volumes:

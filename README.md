@@ -18,7 +18,45 @@ Voraussetzung: Docker Desktop (Windows/Mac) oder Docker (Linux).
    ```
 3. Im Browser **http://localhost:8080** öffnen, Datenbank `storage`, Benutzer `root`, Passwort aus `.env`. Beim ersten Anmelden legt open enventory die Datenbank an.
 
-Container, Apache, PHP 8.5 und MariaDB laufen zusammen in einem Container (open enventorys Benutzer sind MySQL-Konten `user@localhost`). Die Datenbank liegt im Docker-Volume `oe-db` und bleibt beim Neustart erhalten. Die Seite ist nur vom eigenen Rechner aus erreichbar.
+Apache, PHP 8.5 und MariaDB laufen zusammen in einem Container (Ubuntu; open enventorys Benutzer sind MySQL-Konten `user@localhost`). Die Datenbank liegt im Docker-Volume `oe-db` und bleibt beim Neustart erhalten. Die Seite ist nur vom eigenen Rechner aus erreichbar.
+
+## Installation auf einem Linux-Server
+
+Derselbe Container wie auf dem Arbeitsplatzrechner; davor ein Webserver mit HTTPS.
+
+1. Docker Engine mit Compose-Plugin installieren ([Anleitung für Ubuntu](https://docs.docker.com/engine/install/ubuntu/)).
+2. Holen und einrichten:
+   ```sh
+   git clone https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git /srv/open-enventory
+   cd /srv/open-enventory
+   echo "OE_ROOT_PASSWORD=$(openssl rand -base64 24)" > .env
+   chmod 600 .env
+   docker compose up -d --build
+   ```
+   Der Container lauscht weiterhin nur auf `127.0.0.1:8080` (einstellbar mit `OE_PORT=...` in `.env`). Den Port **nicht** direkt ins Netz freigeben: Anmeldungen würden unverschlüsselt übertragen.
+3. Webserver mit HTTPS davor, z. B. nginx mit dem Zertifikat des Servers:
+   ```nginx
+   server {
+       listen 443 ssl;
+       server_name oe.example.ruhr-uni-bochum.de;
+       ssl_certificate     /etc/ssl/certs/oe.pem;
+       ssl_certificate_key /etc/ssl/private/oe.key;
+       client_max_body_size 64m;              # Spektren, Molfiles, Sicherheitsdatenblätter
+       location / {
+           proxy_pass http://127.0.0.1:8080;
+           proxy_set_header Host $host;
+           proxy_set_header X-Forwarded-Proto https;
+           proxy_read_timeout 300s;
+       }
+   }
+   ```
+4. Im Browser `https://<server>/` öffnen, als `root` anmelden (Passwort aus `.env`), Benutzer und Laborjournale anlegen.
+
+**Backup:** `tools/backup.sh` sichert alle Datenbanken (samt der Benutzerkonten) nach `backups/open-enventory-<Datum>.sql.gz`, z. B. nachts per crontab: `15 2 * * * cd /srv/open-enventory && tools/backup.sh`. Den Ordner `backups/` zusätzlich auf einen anderen Rechner sichern. Zurückspielen: `gunzip -c backups/<Datei> | docker compose exec -T open-enventory mariadb -u root`.
+
+**Update:** `git pull` – Änderungen am Programm gelten sofort (der Programmordner ist in den Container eingehängt). Nur wenn sich `docker/` geändert hat: `docker compose up -d --build`.
+
+**Bestehende Datenbank übernehmen:** Dump einspielen wie beim Zurückspielen, danach die gespeicherten Strukturbilder mit dem neuen Zeichner erzeugen (siehe unten) und unter *Einstellungen → Globale Einstellungen* VectorMol 2 als Zeichenprogramm wählen.
 
 ## Was geändert ist
 
@@ -37,13 +75,15 @@ Container, Apache, PHP 8.5 und MariaDB laufen zusammen in einem Container (open 
 | `docker/`, `compose.yaml` | Container |
 | `tools/icons/` | erzeugt die Liniensymbole aus Lucide (`npm install`, `node build-icons.mjs`); eigene Symbole in `custom/` |
 | `tools/regenerate_reaction_images.php` | zeichnet gespeicherte Struktur- und Reaktionsbilder neu (z. B. nach einem Import) |
+| `tools/backup.sh` | Datenbank-Backup (alle Datenbanken, datiert, komprimiert) |
 
-Strukturbilder neu zeichnen:
+Strukturbilder neu zeichnen (`tools/` ist in den Container eingehängt):
 
 ```
-docker compose cp tools/regenerate_reaction_images.php open-enventory:/var/www/tools/
 docker compose exec open-enventory php /var/www/tools/regenerate_reaction_images.php storage
 ```
+
+Ohne Docker: `OE_APP_DIR=/pfad/zu/open_enventory OE_DB_PASSWORD=... php tools/regenerate_reaction_images.php storage`.
 
 ## Lizenz
 

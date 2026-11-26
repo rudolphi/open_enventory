@@ -3,3 +3,5 @@
 .env
 README.txt
 install_open_enventory.sh
+backups/
+tools/**/node_modules/

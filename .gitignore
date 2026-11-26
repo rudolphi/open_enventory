@@ -5,3 +5,4 @@
 **/.svn/
 # build tools
 tools/**/node_modules/
+backups/

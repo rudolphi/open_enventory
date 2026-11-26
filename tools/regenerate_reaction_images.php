@@ -5,13 +5,30 @@ from the stored molfiles, with the current renderer settings (atom colours, atom
 Only the image columns are written; structures, amounts and texts stay as they are.
 With reaction ids given, only those reactions (and their components) are redrawn, no molecules.
 
-Run inside the container:
+Docker (tools/ is mounted into the container, see compose.yaml):
   docker compose exec open-enventory php /var/www/tools/regenerate_reaction_images.php <database> [reaction_id ...]
+Installation without Docker:
+  OE_APP_DIR=/var/www/html/oe OE_DB_PASSWORD=... php tools/regenerate_reaction_images.php <database>
+
+Environment: OE_APP_DIR (open enventory's folder; found automatically in the container or next to tools/),
+OE_DB_HOST (localhost), OE_DB_USER (root), OE_DB_PASSWORD or OE_ROOT_PASSWORD.
 */
 if (PHP_SAPI !== "cli") {
 	exit("command line only\n");
 }
-chdir("/var/www/html");
+$appDir = getenv("OE_APP_DIR") ?: "";
+if ($appDir === "") {
+	foreach (array("/var/www/html", __DIR__."/../open_enventory_2026-10-29") as $candidate) {
+		if (is_file($candidate."/lib_draw_molecule.php")) {
+			$appDir = $candidate;
+			break;
+		}
+	}
+}
+if ($appDir === "" || !is_file($appDir."/lib_draw_molecule.php")) {
+	exit("open enventory not found; set OE_APP_DIR to its folder\n");
+}
+chdir($appDir);
 require_once "lib_global_funcs.php";
 require_once "lib_molfile.php";
 require_once "lib_draw_molecule.php";
@@ -22,7 +39,8 @@ if ($db_name === "") {
 }
 $only = array_map("intval", array_slice($argv, 2));
 
-$db = new mysqli("localhost", "root", getenv("OE_ROOT_PASSWORD"), $db_name);
+$db = new mysqli(getenv("OE_DB_HOST") ?: "localhost", getenv("OE_DB_USER") ?: "root",
+	getenv("OE_DB_PASSWORD") ?: getenv("OE_ROOT_PASSWORD"), $db_name);
 $db->set_charset("utf8mb4");
 $where = count($only) ? " WHERE reaction_id IN (".implode(",", $only).")" : "";
 
