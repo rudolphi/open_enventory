@@ -24,17 +24,15 @@ Apache, PHP 8.5 und MariaDB laufen zusammen in einem Container (Ubuntu; open env
 
 Derselbe Container wie auf dem Arbeitsplatzrechner; davor ein Webserver mit HTTPS.
 
-1. Docker Engine mit Compose-Plugin installieren ([Anleitung für Ubuntu](https://docs.docker.com/engine/install/ubuntu/)).
-2. Holen und einrichten:
+1. Installieren mit `install.sh`. Das Skript prüft Docker und git und bietet an, fehlende Teile zu installieren. Es holt das Programm nach `/srv/open-enventory`, legt `.env` mit einem zufälligen Root-Passwort an (nur lesbar für root, wird nie überschrieben), baut und startet den Container und zeigt am Ende Adresse und Passwort:
    ```sh
    git clone https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git /srv/open-enventory
-   cd /srv/open-enventory
-   echo "OE_ROOT_PASSWORD=$(openssl rand -base64 24)" > .env
-   chmod 600 .env
-   docker compose up -d --build
+   sudo sh /srv/open-enventory/install.sh --backup-cron
    ```
-   Der Container lauscht weiterhin nur auf `127.0.0.1:8080` (einstellbar mit `OE_PORT=...` in `.env`). Den Port **nicht** direkt ins Netz freigeben: Anmeldungen würden unverschlüsselt übertragen.
-3. Webserver mit HTTPS davor, z. B. nginx mit dem Zertifikat des Servers:
+   Optionen: `--port 127.0.0.1:8080` (Standard: nur der Server selbst), `--dir`, `--backup-cron` (Backup jede Nacht um 02:15), `--yes` (keine Rückfragen). Erneut aufrufen schadet nicht, es repariert höchstens. Solange das Projekt nicht öffentlich ist, fragt `git clone` nach dem GitLab-Konto.
+
+   Den Port **nicht** direkt ins Netz freigeben: Anmeldungen würden unverschlüsselt übertragen.
+2. Webserver mit HTTPS davor, z. B. nginx mit dem Zertifikat des Servers:
    ```nginx
    server {
        listen 443 ssl;
@@ -50,11 +48,11 @@ Derselbe Container wie auf dem Arbeitsplatzrechner; davor ein Webserver mit HTTP
        }
    }
    ```
-4. Im Browser `https://<server>/` öffnen, als `root` anmelden (Passwort aus `.env`), Benutzer und Laborjournale anlegen.
+3. Im Browser `https://<server>/` öffnen, als `root` anmelden (Passwort steht am Ende der Installation und in `.env`), Benutzer und Laborjournale anlegen.
 
-**Backup:** `tools/backup.sh` sichert alle Datenbanken (samt der Benutzerkonten) nach `backups/open-enventory-<Datum>.sql.gz`, z. B. nachts per crontab: `15 2 * * * cd /srv/open-enventory && tools/backup.sh`. Den Ordner `backups/` zusätzlich auf einen anderen Rechner sichern. Zurückspielen: `gunzip -c backups/<Datei> | docker compose exec -T open-enventory mariadb -u root`.
+**Backup:** `sudo sh install.sh backup` (oder `tools/backup.sh`) sichert alle Datenbanken samt der Benutzerkonten nach `backups/open-enventory-<Datum>.sql.gz`; nachts automatisch mit `--backup-cron`. Den Ordner `backups/` zusätzlich auf einen anderen Rechner sichern. Zurückspielen: `gunzip -c backups/<Datei> | docker compose exec -T open-enventory mariadb -u root`.
 
-**Update:** `git pull` – Änderungen am Programm gelten sofort (der Programmordner ist in den Container eingehängt). Nur wenn sich `docker/` geändert hat: `docker compose up -d --build`.
+**Update:** `sudo sh install.sh update` – macht erst ein Backup, holt die neue Version (`git pull`) und startet den Container neu. **Läuft es?** `sudo sh install.sh status`.
 
 **Bestehende Datenbank übernehmen:** Dump einspielen wie beim Zurückspielen, danach die gespeicherten Strukturbilder mit dem neuen Zeichner erzeugen (siehe unten) und unter *Einstellungen → Globale Einstellungen* VectorMol 2 als Zeichenprogramm wählen.
 
@@ -76,6 +74,7 @@ Derselbe Container wie auf dem Arbeitsplatzrechner; davor ein Webserver mit HTTP
 | `docker/`, `compose.yaml` | Container |
 | `tools/icons/` | erzeugt die Liniensymbole aus Lucide (`npm install`, `node build-icons.mjs`); eigene Symbole in `custom/` |
 | `tools/regenerate_reaction_images.php` | zeichnet gespeicherte Struktur- und Reaktionsbilder neu (z. B. nach einem Import) |
+| `install.sh` | Installation, Update, Status und Backup auf einem Linux-Server |
 | `tools/backup.sh` | Datenbank-Backup (alle Datenbanken, datiert, komprimiert) |
 
 Strukturbilder neu zeichnen (`tools/` ist in den Container eingehängt):
