@@ -21,6 +21,11 @@ You should have received a copy of the GNU Affero General Public License
 along with open enventory.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+// substructure: inverting aromatic systems (moved here from lib_constants.php, so that substructure_worker.php needs no lib_constants.php)
+define("SUBST_INVERT_ANY",0); // inverted mode may be activated
+define("SUBST_INVERT_OFF",1); // inverted mode may NOT be activated
+define("SUBST_INVERT_ON",2); // inverted mode is on
+
 function isMetal($sym) {
 	global $metals;
 	return in_array($sym,$metals);

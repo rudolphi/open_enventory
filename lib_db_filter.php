@@ -20,6 +20,7 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with open enventory.  If not, see <http://www.gnu.org/licenses/>.
 */
+require_once "lib_substructure_parallel.php";
 
 /*--------------------------------------------------------------------------------------------------
 / Function: getSubtableSelect
@@ -609,12 +610,55 @@ $filter_obj
 			}
 		}
 		
+		// several cores: decide every distinct pair (query structure, candidate SMILES) once in worker processes,
+		// the loop below then only reads good_smiles/bad_smiles (lib_substructure_parallel.php)
+		$needles=array();
+		$jobs=array();
+		$jobMeta=array();
+		$jobSeen=array();
+		for ($a=0;$a<count($results);$a++) {
+			foreach ($filter_obj["subreaction"] as $subquery_number => $reaction) {
+				if (is_array($reaction["molecules"])) foreach ($reaction["molecules"] as $idx => $molecule) {
+					if (in_array($molecule["smiles_stereo"]??null,$fp_only_smiles)) { // fingerprint is enough, see below
+						continue;
+					}
+					$st_name="rc_".$subquery_number."_".$idx;
+					$smiles=strval($results[$a][$st_name."_smiles_stereo"]??"");
+					$key=$subquery_number."_".$idx;
+					if (isset($jobSeen[$key][$smiles])) {
+						continue;
+					}
+					$jobSeen[$key][$smiles]=true;
+					$needles[$key]=$molecule;
+					$jobs[]=array($key,$results[$a][$st_name."_molecule_serialized"]??null);
+					$jobMeta[]=array($subquery_number,$idx,$smiles);
+				}
+			}
+		}
+		unset($jobSeen);
+		$matches=(count($jobs)?oeSubstMatchMany($needles,$jobs):null);
+		unset($jobs);
+		if (is_array($matches)) {
+			foreach ($matches as $b => $isMatch) {
+				list($subquery_number,$idx,$smiles)=$jobMeta[$b];
+				if ($isMatch) {
+					$good_smiles[$subquery_number][$idx][$smiles]=true;
+				}
+				else {
+					$bad_smiles[$subquery_number][$idx][$smiles]=true;
+				}
+			}
+		}
+		unset($jobMeta);
+		unset($matches);
+
 		// Ergebnisse durchgehen
+		$good_pks_seen=array();
 		for ($a=0;$a<count($results);$a++) { // 3
 			if (!is_array($good_pks[ $results[$a]["db_id"] ]??null)) {
 				$good_pks[ $results[$a]["db_id"] ]=array();
 			}
-			if (in_array($results[$a]["pk"],$good_pks[ $results[$a]["db_id"] ])) {
+			if (isset($good_pks_seen[ $results[$a]["db_id"] ][ $results[$a]["pk"] ])) { // key lookup instead of in_array: stays fast with many hits
 				continue;
 			}
 			// Reaktionskandidaten durchgehen
@@ -638,10 +682,11 @@ $filter_obj
 					// reicht SMILES für Entscheidung?
 					$st_name="rc_".$subquery_number."_".$idx;
 					$smiles_name=$st_name."_smiles_stereo";
-					if (in_array($results[$a][$smiles_name],$good_smiles[$subquery_number][$idx])) { // der kandidat wurde bereits früher geprüft und für GUT befunden
+					$smiles=strval($results[$a][$smiles_name]??"");
+					if (isset($good_smiles[$subquery_number][$idx][$smiles])) { // der kandidat wurde bereits früher geprüft und für GUT befunden
 						continue; // nächste komponente
 					}
-					elseif (in_array($results[$a][$smiles_name],$bad_smiles[$subquery_number][$idx])) { // der kandidat wurde bereits früher geprüft und für SCHLECHT befunden
+					elseif (isset($bad_smiles[$subquery_number][$idx][$smiles])) { // der kandidat wurde bereits früher geprüft und für SCHLECHT befunden
 						continue 3; // raus, nicht zu good_pks, nächstes $result
 					}
 					
@@ -654,16 +699,17 @@ $filter_obj
 					
 					if (getSubstMatch($molecule,$haystackMolecule)) { // quick
 						// "Erfahrungen" in SMILES-Liste speichern
-						$good_smiles[$subquery_number][$idx][]=$results[$a][$smiles_name];
+						$good_smiles[$subquery_number][$idx][$smiles]=true;
 					}
 					else {
-						$bad_smiles[$subquery_number][$idx][]=$results[$a][$smiles_name];
+						$bad_smiles[$subquery_number][$idx][$smiles]=true;
 						continue 3; // raus, nicht zu good_pks, nächstes $result
 					}
 				}
 			}
 			// aufnehmen in good_pks
-			$good_pks[ $results[$a]["db_id"] ][]=$results[$a]["pk"]; // enthält möglicherweise dubletten, nicht so schlimm
+			$good_pks[ $results[$a]["db_id"] ][]=$results[$a]["pk"];
+			$good_pks_seen[ $results[$a]["db_id"] ][ $results[$a]["pk"] ]=true;
 		}
 		//~ print_r($good_smiles);
 		//~ print_r($bad_smiles);die();
@@ -1300,9 +1346,25 @@ function getSubstructureFilter($db_list,$paramHash,& $molecule,$mode) { // retur
 		//~ $no_proc=min($no_proc,ceil(count($db_results)/500));
 		$no_proc=min($no_proc,ceil($db_results["count"]/500));
 		
-		//~ if (true || $no_proc<=1) {
-			// single proc only, saves serialize/unserialize
-		if (is_array($db_results["db"])) foreach ($db_results["db"] as $db_id => $db_data) {
+		// several cores: fine comparison in worker processes (lib_substructure_parallel.php), else one after the other
+		$jobs=array();
+		$jobOwners=array();
+		if (is_array($db_results["db"]??null)) foreach ($db_results["db"] as $db_id => $db_data) {
+			if (is_array($db_data)) foreach ($db_data as $data) {
+				$jobs[]=array(0,$data["molecule_serialized"]);
+				$jobOwners[]=array($db_id,$data["pk"]);
+			}
+		}
+		$matches=(count($jobs)?oeSubstMatchMany(array($molecule),$jobs):null);
+		unset($jobs);
+		if (is_array($matches)) {
+			foreach ($matches as $a => $isMatch) {
+				if ($isMatch) {
+					$results[ $jobOwners[$a][0] ][]=$jobOwners[$a][1];
+				}
+			}
+		}
+		elseif (is_array($db_results["db"]??null)) foreach ($db_results["db"] as $db_id => $db_data) {
 			if (is_array($db_data)) foreach ($db_data as $data) {
 				$haystackMolecule=oe_unserialize(@gzuncompress($data["molecule_serialized"]));
 				if (getSubstMatch($molecule,$haystackMolecule)) {

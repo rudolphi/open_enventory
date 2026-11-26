@@ -325,4 +325,8 @@ function array_slice_r($arr,$offset,$length) { // nur 2 Ebenen, arr[db_id]=array
 	// print_r($retval);
 	return $retval;
 }
+
+function arrCount($arr) { // moved here from lib_global_funcs.php, so that lib_molfile.php works without it (substructure_worker.php)
+	return is_array($arr) ? count($arr) : 0;
+}
 ?>

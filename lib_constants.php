@@ -138,10 +138,6 @@ define("DIAGRAM_BAR_SINGLE",1);
 define("DIAGRAM_BAR_STACKED",2);
 define("DIAGRAM_BAR_STACKED_HIGHLIGHTED",3);
 
-// substructure: inverting aromatic systems
-define("SUBST_INVERT_ANY",0); // inverted mode may be activated
-define("SUBST_INVERT_OFF",1); // inverted mode may NOT be activated
-define("SUBST_INVERT_ON",2); // inverted mode is on
 
 // form constants
 $form_constants=array(
