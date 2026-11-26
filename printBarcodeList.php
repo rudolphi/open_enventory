@@ -141,7 +141,7 @@ else {
 	$pkName=getShortPrimary($table);
 }
 
-for ($a=0;$a<count($res);$a++){
+for ($a=0;$a<arrCount($res??null);$a++){ // nothing selected: no labels instead of a fatal error (PHP 8)
 	if ($c%($labels_per_row*$labels_per_col)==0) { // neue Seite
 		echo "<table cellspacing=\"30\" class=\"label\" style=\"table-layout:fixed;".($c>0?"page-break-before:always":"")."\">"; // cellspacing is to avoid ambigous scans
 	}

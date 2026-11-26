@@ -442,7 +442,8 @@ img.reaction_eqn_overlay { display: block; object-fit: contain; object-position:
 /* ---------- Result lists (list.php): denser rows ---------- */
 /* the action buttons of a row (containers, offers, reactions, view, delete) were one per line: now side by side */
 /* long unbreakable words (IUPAC names, H/P phrase lists) forced the table wider than the page; break them only if needed */
-table.listtable > tbody > tr > td { overflow-wrap: anywhere; }
+table.listtable > tbody > tr > td:has(> b) { overflow-wrap: anywhere; min-width: 232px; } /* name column (bold standard name + synonyms) */
+table.listtable > thead > tr > td { overflow-wrap: anywhere; min-width: 4.2em; } /* long headings ("Verantwortlicher") may break onto two lines, the columns below are often narrow */
 table.listtable > tbody > tr > td > table.noborder:has(a.imgButtonSm) { display: inline-table; margin: 1px 2px 1px 0; vertical-align: middle; }
 table.listtable a.imgButtonSm:link, table.listtable a.imgButtonSm:visited, table.listtable a.imgButtonSm:hover { min-height: 24px; padding: 1px 5px; margin: 1px; }
 table.listtable a.imgButtonSm img { height: 16px; width: auto; }
