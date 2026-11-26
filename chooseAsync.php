@@ -800,7 +800,7 @@ case "loadDataForSearch":
 		"limit" => 1, 
 	));
 	
-	if (count($result)) {
+	if (arrCount($result)) { // nothing found: list() gives null
 		echo "parent.SILsetValues(".fixStr($_REQUEST["list_int_name"]).",".fixStr($_REQUEST["UID"]).",undefined,".json_encode($result).");\n";
 	}
 break;

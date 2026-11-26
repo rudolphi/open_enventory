@@ -1432,7 +1432,7 @@ function addTBodyCell(& $output,& $files,$idx,$subidx,& $fieldIdx,$row,$col,$par
 		
 		if (count($row[$col])) {
 			foreach ($row[$col] as $order_alternative) {
-				$selected=($order_alternative["order_alternative_id"]==ifempty($row["selected_alternative_id"],$row["customer_selected_alternative_id"]));
+				$selected=($order_alternative["order_alternative_id"]==ifempty($row["selected_alternative_id"]??"",$row["customer_selected_alternative_id"]??""));
 				$highlight_start="";
 				$highlight_end="";
 				$link_start="";
@@ -1459,7 +1459,7 @@ function addTBodyCell(& $output,& $files,$idx,$subidx,& $fieldIdx,$row,$col,$par
 				}
 				
 				// Link
-				$url=$suppliers[ $order_alternative["supplier"] ]->getDetailPageURL($order_alternative["catNo"]);
+				$url=(isset($suppliers[ $order_alternative["supplier"] ])?$suppliers[ $order_alternative["supplier"] ]->getDetailPageURL($order_alternative["catNo"]):""); // supplier typed as free text
 				if (!empty($url) && $paramHash["output_type"]=="html") {
 					$link_start="<a href=".fixStr($url)." target=\"_blank\">";
 					$link_end="</a>";
@@ -1473,7 +1473,7 @@ function addTBodyCell(& $output,& $files,$idx,$subidx,& $fieldIdx,$row,$col,$par
 					ifnotempty(" (",
 						htmlspecialchars(
 							ifempty(
-								$suppliers[ $order_alternative["supplier"] ]->name,
+								($suppliers[ $order_alternative["supplier"] ]??null)?->name,
 								$order_alternative["supplier"]
 							)
 						)

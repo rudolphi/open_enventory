@@ -51,7 +51,7 @@ function showAcceptedChemicalOrderForm($paramHash) { // editMode=false: direktei
 			'} ';
 	}
 	
-	$paramHash["checkSubmit"].=
+	$paramHash["checkSubmit"]=($paramHash["checkSubmit"]??"").
 		'if (getControlValue("ordered_by_username_cp")=="") { '.
 			'alert("'.s("error_no_ordered_by").'");'.
 			'focusInput("ordered_by_username_cp"); '.

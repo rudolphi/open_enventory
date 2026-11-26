@@ -1798,7 +1798,7 @@ WHERE chemical_storage_id=".fixNull($pk).";";
 			if ($_REQUEST["currency"]!=getValueUID($list_int_name,$UID,"price_currency")) {
 				continue;
 			}
-			$grand_total+=getValueUID($list_int_name,$UID,"price");
+			$grand_total+=floatval(getValueUID($list_int_name,$UID,"price"));
 		}
 		
 		//~ $sql_query[]="UPDATE ".$list_int_name." SET order_comp_id=NULL WHERE order_comp_id=".fixNull($pk).";"; // take old ones out
@@ -1810,7 +1810,7 @@ WHERE chemical_storage_id=".fixNull($pk).";";
 			}
 			
 			if ($grand_total>0) { // Aufteilung nach Anteil an der Gesamtsumme
-				$factor=getValueUID($list_int_name,$UID,"price")/$grand_total;
+				$factor=floatval(getValueUID($list_int_name,$UID,"price"))/$grand_total;
 			}
 			else { // gleichmäßige Aufteilung
 				$factor=1/count($_REQUEST[$list_int_name]);
@@ -1845,7 +1845,7 @@ WHERE chemical_storage_id=".fixNull($pk).";";
 				nvpUID($list_int_name,$UID,"density_20",SQL_NUM).
 				nvpUID($list_int_name,$UID,"number_packages",SQL_NUM).
 				nvpUID($list_int_name,$UID,"vat_rate",SQL_NUM).
-				"fixed_costs_share=".fixNull($_REQUEST["fixed_costs"]*$factor).",".
+				"fixed_costs_share=".fixNull(floatval($_REQUEST["fixed_costs"]??0)*$factor).",".
 				"fixed_costs_share_vat_rate=".fixNull($_REQUEST["fixed_costs_vat_rate"]).",".
 				"central_order_date=FROM_UNIXTIME(".$now."),".
 				"central_order_status=\"central_ordered\",".

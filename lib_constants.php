@@ -178,11 +178,11 @@ $diagram_colors=array(
 define("sqlDateFormat", "Y-m-d"); // PHP notation
 define("sqlTimeFormat", "H:i:s"); // PHP notation
 define("JSsqlDateFormat", "YYYY-MM-DD"); // JS notation
-define("JSsqlTimeFormat", "hh:mm:ss"); // JS notation
+define("JSsqlTimeFormat", "HH:mm:ss"); // JS notation (moment.js: HH = 24 h, hh would be 12 h)
 // default values, $localizedString may override
 define("jsDateFormat", "YYYY-MM-DD"); // international
 define("phpDateFormat", "Y-m-d"); // international
-define("jsTimeFormat", "hh:mm:ss");
+define("jsTimeFormat", "HH:mm:ss");
 define("phpTimeFormat", "H:i");
 define("phpTimeSecondsFormat", "H:i:s");
 

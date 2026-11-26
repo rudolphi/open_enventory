@@ -94,8 +94,11 @@ function showChemicalOrderForm($paramHash) {
 		
 		// not found, try with catNo
 		if (empty($cas_nr) && is_array($result[0]["order_alternative"])) foreach ($result[0]["order_alternative"] as $order_alternative) {
-			$supplier_data=$suppliers[$supplier]->getInfo($catNo);
-			$cas_nr=$supplier_data["cas_nr"];
+			$supplier_data=(isset($suppliers[$order_alternative["supplier"]]) && $order_alternative["catNo"]!=""?$suppliers[$order_alternative["supplier"]]->getInfo($order_alternative["catNo"]):array());
+			$cas_nr=$supplier_data["cas_nr"]??"";
+			if (!empty($cas_nr)) {
+				break;
+			}
 		}
 		
 		if (!empty($cas_nr)) {

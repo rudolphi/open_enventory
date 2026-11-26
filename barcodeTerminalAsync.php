@@ -36,10 +36,10 @@ pageHeader();
 
 function getSound($obj_name) {
 	global $g_settings;
-	if ($g_settings["barcode_sound"]) {
+	if ($g_settings["barcode_sound"]??false) {
 		return 
 script."
-parent.$(\"snd_".$obj_name."\").Play();
+var snd=parent.$(\"snd_".$obj_name."\"); if (snd && snd.play) { snd.currentTime=0; snd.play().catch(function () {}); }
 "._script;
 	}
 }
@@ -149,6 +149,7 @@ if (!empty($_REQUEST["desired_action"])) {
 }
 if (isEmptyStr($message) && !arrCount($barcodeData["result"]??null)) {
 	$message=s("no_results");
+	$output.=getSound("error"); // unknown barcode: audible feedback as well
 }
 elseif ($success) {
 	echo "parent.setInputValue(\"barcode\",\"\");";
@@ -160,7 +161,7 @@ if ($_REQUEST["barcode"]??null) {
 		if ($success==SUCCESS && $_REQUEST["desired_action"]=="borrow") { // erspart erneute abfrage
 			$barcodeData["result"]["borrowed_by_person_id"]=$_REQUEST["borrowed_by_person_id"]??null;
 		}
-		echo "parent.setActiveChemicalStorage(".json_encode($barcodeData["result"]).");\n";
+		echo "parent.setActiveChemicalStorage(".json_encode($barcodeData["result"]??array()).");\n";
 	break;
 	}
 }

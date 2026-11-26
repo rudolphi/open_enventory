@@ -30,7 +30,7 @@ function getDefaultDataset($table,$skip_recursion=false) {
 	case "accepted_order":
 		$retval["customer_order_date_cp"]=getSQLFormatDate();
 		$retval["permanent_assignment"]=true;
-		$retval["vat_rate"]=$g_settings["default_vat_rate"];
+		$retval["vat_rate"]=$g_settings["default_vat_rate"]??"";
 	break;
 	case "chemical_order":
 	case "my_chemical_order":
