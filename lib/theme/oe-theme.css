@@ -368,8 +368,17 @@ img.reaction_eqn {
   border: 1px solid var(--hairline);
   border-radius: var(--radius-md);
 }
-/* Structure images: the dark skin gets them redrawn in dark colours by getGif.php; "System" in dark mode inverts them here */
-img[src*="getGif.php"] { filter: var(--structure-filter, none); }
+/* Structure images: the dark skin gets them redrawn in dark colours by getGif.php; "System" in dark mode inverts them here.
+   Rounded, so on cards of another shade they look like tiles, not hard squares. */
+img[src*="getGif.php"] { filter: var(--structure-filter, none); border-radius: var(--radius-sm); }
+
+/* jQuery combobox (search criterion in the side panel): its own stylesheet has fixed white/grey colours */
+.scombobox-display { border-color: var(--hairline) !important; background: var(--surface-raised) !important; color: var(--ink) !important; border-radius: var(--radius-sm) !important; }
+.scombobox-dropdown-background { background: var(--surface-raised) !important; border-color: var(--hairline) !important; border-radius: 0 var(--radius-sm) var(--radius-sm) 0 !important; }
+.scombobox-dropdown-arrow { filter: var(--icon-filter, none); }
+.scombobox-list { background: var(--surface-raised) !important; border-color: var(--hairline) !important; color: var(--ink) !important; box-shadow: var(--shadow-float) !important; border-radius: 0 0 var(--radius-sm) var(--radius-sm) !important; }
+.scombobox-list p:hover, .scombobox-list p.scombobox-hovered { background-color: var(--surface-sunken) !important; }
+.scombobox-list p.scombobox-separator, .scombobox-list p.scombobox-header { background: var(--surface-sunken) !important; }
 /* GHS pictograms keep their white ground (required) also on dark skins */
 img[src*="GHS-pictogram"] { background: #fff; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 
