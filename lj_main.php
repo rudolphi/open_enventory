@@ -68,10 +68,13 @@ var fs_obj_orig=".fixStr($sidenavCols).";
 	"&table=".$_REQUEST["table"].
 	"&person_id=".$person_id.
 	"\" name=\"sidenav\" id=\"sidenav\" marginwidth=\"0\" marginheight=\"0\" frameborder=\"0\" noresize=\"noresize\">
+".(oeThemeIsClassic()?"":"<frameset rows=\"44,*\" border=\"0\">
+<frame src=\"topnav.php?mode=lj&".getSelfRef(array("~script~"))."\" name=\"topnav\" marginwidth=\"0\" marginheight=\"0\" noresize frameborder=\"0\" scrolling=\"no\">")."
 <frameset rows=\"*,0\" id=\"lj\" border=\"1\"  bordercolor=\"".defBgColor."\">
 <frame src=".fixStr($main_url)." name=\"mainpage\" id=\"mainpage\" marginwidth=\"0\" marginheight=\"0\" frameborder=\"0\">
 <frame src=\"blank.php\" name=\"searchBottom\" marginwidth=\"0\" marginheight=\"0\" frameborder=\"0\">
-</frameset>
+</frameset>".(oeThemeIsClassic()?"":"
+</frameset>")."
 <frame src=\"blank.php\" name=\"comm\" frameborder=\"0\" noresize=\"noresize\">
 </frameset>
 <noframes>

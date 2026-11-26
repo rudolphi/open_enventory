@@ -54,6 +54,7 @@ along with open enventory.  If not, see <a href=\"http://www.gnu.org/licenses/\"
 	"ChemDrawJS" => "ChemDrawJS (server installation and license file required)",
 	"ChemDoodle" => "ChemDoodle",
 	"VectorMol" => "Sciformation VectorMol",
+	"VectorMol2" => "VectorMol 2 (Octet)",
 );
 $langKeyMapping=array(
 	"export_all" => "print_all",

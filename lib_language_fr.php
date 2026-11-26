@@ -750,6 +750,7 @@ $localizedString["fr"]=Array(
 	"ChemDraw" => "ChemDraw (installation local nécessaire)",
 	"SymyxDraw" => "SymyxDraw",
 	"VectorMol" => "Sciformation VectorMol",
+	"VectorMol2" => "VectorMol 2 (Octet)",
 	"FlaME" => "FlaME (Flash)",
 	"SketchEl" => "SketchEl",
 	"applet_code" => "Programme de dessin de structure",

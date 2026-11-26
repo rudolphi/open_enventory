@@ -22,6 +22,9 @@ along with open enventory.  If not, see <http://www.gnu.org/licenses/>.
 */
 require_once "lib_gd_common.php";
 require_once "lib_molecule_geometry.php";
+if (!defined("atom_font_scale")) { // set in lib_global_settings.php; installations with their own settings file keep working
+	define("atom_font_scale",1.0);
+}
 
 function getReactionGif($reaction,$minX,$minY,$aspectRatio,$scale,$flags=0,$format=array("png") ) { // $flags: 1: Color, 2: Identifier, 4: stöchiometrische Koeff, 8: SVG
 	global $fontsize,$fontname,$g_settings;
@@ -102,20 +105,35 @@ function getReactionGif($reaction,$minX,$minY,$aspectRatio,$scale,$flags=0,$form
 	$totalHeight=$plussize;
 	$totalWidth=0;
 	$textHeight=0;
+	$idHeight=0; // identifiers (A, B, 1): a strip at the bottom of the image
+	$idBlock=0;
 	$stoich_in_line=$g_settings["stoich_in_line"]??false;
+	$contentWidth=0; // what the drawing loop below really uses, without the gaps
+	$gapCount=0; // the loop adds $Xmargin after each molecule, arrow, plus and in-line coefficient
 	for ($a=0;$a<arrCount($reaction["molecules"]);$a++) {
 		$reaction["molecules"][$a]["dimensions"]=getMoleculeDimensions($reaction["molecules"][$a],$scale*$molscale,$margin);
 		// print_r($reaction["molecules"][$a]["dimensions"]);
 		if ($flags & 4) {
-			list($stoichW,$stoichH)=getTextDimensions($reaction["stoch_coeff"][$a],font_scale);
+			list($stoichW,$stoichH)=getTextDimensions($reaction["stoch_coeff"][$a],atom_font_scale); // coefficients and identifiers as large as the atom symbols
 			$textHeight=max($textHeight,$stoichH);
 			if ($stoich_in_line && $stoichW>0) {
 				$totalWidth+=$stoichW+$margin;
+				$contentWidth+=$stoichW;
+				$gapCount++;
 			}
+		}
+		if ($flags & 2) { // identifier (A, B, 1) below the molecule: its height counts as well
+			list($idW,$idH)=getTextDimensions(($reaction["identifier"][$a]??"")."",atom_font_scale);
+			$idHeight=max($idHeight,$idH);
 		}
 		$totalWidth+=$reaction["molecules"][$a]["dimensions"][4];
 		$totalHeight=max($totalHeight,$reaction["molecules"][$a]["dimensions"][5]);
+		$contentWidth+=$reaction["molecules"][$a]["dimensions"][4];
+		$gapCount++;
 	}
+	$plusCount=max(0,$reaction["reactants"]+$reaction["products"]-2);
+	$contentWidth+=$arrowlength+$plusCount*$plussize;
+	$gapCount+=1+$plusCount;
 	
 	if ($flags & 4 && !$stoich_in_line) {
 		$totalHeight+=$textHeight+1.5*$margin;
@@ -124,7 +142,8 @@ function getReactionGif($reaction,$minX,$minY,$aspectRatio,$scale,$flags=0,$form
 	$totalHeight+=2*$margin;
 	$maxHeight=$totalHeight;
 	if ($flags & 2) { // hier für Identifier Höhe hinzufügen
-		$totalHeight+=$textHeight+2.5*$margin;
+		$idBlock=$idHeight+4+2.7; // text, 4 px air above, baseline 2 pt above the bottom edge
+		$totalHeight+=$idBlock;
 	}
 	$totalWidth+=(arrCount($reaction["molecules"])*2+1)*$margin+$arrowlength+$plussize*($reaction["reactants"]+$reaction["products"]-2); // Zwischenraum + Pfeil + Plus
 	// echo "<br/>".$totalWidth." ".$totalHeight."<br/>";
@@ -135,17 +154,20 @@ function getReactionGif($reaction,$minX,$minY,$aspectRatio,$scale,$flags=0,$form
 		$yOffset=($minY-$totalHeight)*0.5;
 		$totalHeight=$minY;
 	}
+	// Gaps grow a little when there is room (at most 3x), the rest of the width stays free and the scheme is centred.
+	// (Before, all free width went into the gaps, and widening for the aspect ratio left the scheme at the left.)
 	$Xmargin=$margin;
-	if ($totalWidth<$minX) {
-		$Xmargin=($minX-$totalWidth)/(arrCount($reaction["molecules"])*2+1);
-		$totalWidth=$minX;
+	if ($minX>0 && $gapCount>0 && $contentWidth+$gapCount*$margin<$minX) {
+		$Xmargin=min(3*$margin,($minX-$contentWidth)/$gapCount);
 	}
-	
+	$usedWidth=$contentWidth+$gapCount*$Xmargin;
+	$totalWidth=max($minX,$usedWidth+$margin);
+
 	// Seitenverhältnis anpassen
 	if ($aspectRatio==0 && $minX>0 && $minY>0) { // use minX,Y for aspect ratio
 		$aspectRatio=$minX/$minY;
 	}
-	
+
 	if ($aspectRatio>0) { // Höhe oder Breite vergrößern, um Seitenverhältnis zu erreichen
 		if ($totalWidth/$totalHeight>$aspectRatio) {
 			$totalHeight=$totalWidth/$aspectRatio;
@@ -154,9 +176,11 @@ function getReactionGif($reaction,$minX,$minY,$aspectRatio,$scale,$flags=0,$form
 			$totalWidth=$aspectRatio*$totalHeight;
 		}
 	}
+	$xOffset=max(0,0.5*($totalWidth-$usedWidth)); // centre horizontally
 	
 	foreach($format as $idx => $ext) {
 		$xOffset_arr[$idx]=$xOffset; // byref!!
+		$midY=0.5*($totalHeight-$idBlock); // molecules, arrow and plus: centred in the height above the identifier strip
 		$retval[$idx]=imgcreate($totalWidth,$totalHeight,$ext);
 		switch ($ext) {
 		case "svg":
@@ -186,7 +210,7 @@ function followLink() {
 				paintArrowIntoImage(
 					$retval[$idx],
 					$xOffset_arr[$idx],
-					0.5*$totalHeight,
+					$midY,
 					$arrowlength,
 					$Xmargin,
 					$colorIndex[$idx]["black"],
@@ -197,7 +221,7 @@ function followLink() {
 				paintPlusIntoImage(
 					$retval[$idx],
 					$xOffset_arr[$idx],
-					0.5*$totalHeight,
+					$midY,
 					$plussize,
 					$Xmargin,
 					$colorIndex[$idx]["black"],
@@ -209,11 +233,11 @@ function followLink() {
 				if ($stoich_in_line) {
 					$xOffset_arr[$idx]+=$Xmargin;
 					$stoichX=$xOffset_arr[$idx];
-					$stoichY=0.5*($totalHeight+$textHeight);
+					$stoichY=$midY+0.5*$textHeight;
 				}
 				else {
 					$stoichX=$xOffset_arr[$idx]+0.5*($reaction["molecules"][$a]["dimensions"][4]-$margin);
-					$stoichY=0.5*($maxHeight+$totalHeight)-$margin;
+					$stoichY=$midY+0.5*$maxHeight-$margin;
 				}
 				paintStoichCoeff(
 					$retval[$idx],
@@ -226,13 +250,14 @@ function followLink() {
 				);
 			}
 			if ($flags & 2) { // hier den Identifier mittig unter das Molekül zeichnen
+				list($idW,$idH)=getTextDimensions(($reaction["identifier"][$a]??"")."",atom_font_scale);
 				drawText(
 					$retval[$idx],
-					$xOffset_arr[$idx]+0.5*($reaction["molecules"][$a]["dimensions"][4]-$margin),
-					0.5*($maxHeight+$totalHeight)+$textHeight,
+					$xOffset_arr[$idx]+0.5*$reaction["molecules"][$a]["dimensions"][4]-0.5*$idW, // centred under the molecule (was: starting at its middle)
+					$totalHeight-2.7, // baseline 2 pt above the bottom edge
 					$colorIndex[$idx]["black"],
 					$reaction["identifier"][$a]??"",
-					font_scale,
+					atom_font_scale,
 					$ext
 				);
 			}
@@ -241,7 +266,7 @@ function followLink() {
 				$colorIndex[$idx],
 				$reaction["molecules"][$a],
 				$xOffset_arr[$idx],
-				0.5*($totalHeight-$reaction["molecules"][$a]["dimensions"][5]),
+				$midY-0.5*$reaction["molecules"][$a]["dimensions"][5],
 				$reaction["molecules"][$a]["dimensions"][0],
 				$reaction["molecules"][$a]["dimensions"][3],
 				$reaction["molecules"][$a]["dimensions"][4],
@@ -282,29 +307,33 @@ function formatStoichCoeff($stoich_coeff) {
 
 function paintStoichCoeff(& $im,& $xOffset,$yOffset,$stoich_coeff,$margin,$color,$format="png") {
 	$stoich_coeff=formatStoichCoeff($stoich_coeff);
-	$dimensions=drawText($im,$xOffset,$yOffset,$color,$stoich_coeff,font_scale,$format);
+	$dimensions=drawText($im,$xOffset,$yOffset,$color,$stoich_coeff,atom_font_scale,$format);
 	$xOffset+=abs(($dimensions[2]??0)-$dimensions[0])+$margin;
 }
 
 function paintPlusIntoImage(& $im,& $xOffset,$yOffset,$plussize,$margin,$color,$format="png") {
-	// Standard: 10x10 px, mittig zu yOffset und links von xOffset
+	// Standard: 10x10 px, mittig zu yOffset und links von xOffset; drawn as thin as the bonds
 	$xMiddle=$xOffset+0.5*$plussize;
-	imgline($im,$xMiddle,$yOffset-0.5*$plussize,$xMiddle,$yOffset+0.5*$plussize,$color,2,$format); // |
-	imgline($im,$xOffset,$yOffset,$xOffset+$plussize,$yOffset,$color,2,$format); // -
+	$arm=0.5*$plussize;
+	imgline($im,$xMiddle,$yOffset-$arm,$xMiddle,$yOffset+$arm,$color,1,$format); // |
+	imgline($im,$xMiddle-$arm,$yOffset,$xMiddle+$arm,$yOffset,$color,1,$format); // -
 	$xOffset+=$plussize+$margin;
 }
 
 function paintArrowIntoImage(& $im,& $xOffset,$yOffset,$arrowlength,$margin,$color,$format="png") {
-	// Standard: 40x10 px, mittig zu yOffset und links von xOffset
-	$xMiddle=$xOffset+0.8*$arrowlength;
+	// Standard: 40x10 px, mittig zu yOffset und links von xOffset; thin shaft as the bonds, small filled head
 	$xEnd=$xOffset+$arrowlength;
-	
-	imgline($im,$xOffset,$yOffset,$xEnd,$yOffset,$color,2,$format); // ----
-	
-	imgline($im,$xMiddle,$yOffset-0.05*$arrowlength,$xEnd,$yOffset,$color,2,$format); // /
-	
-	imgline($im,$xMiddle,$yOffset+0.05*$arrowlength,$xEnd,$yOffset,$color,2,$format); // \
-	
+	$headLength=min(10,0.18*$arrowlength);
+	$headHalfWidth=0.38*$headLength;
+
+	imgline($im,$xOffset,$yOffset,$xEnd-0.6*$headLength,$yOffset,$color,1,$format); // ----
+	imgfilledpolygon($im,array(
+		$xEnd,$yOffset,
+		$xEnd-$headLength,$yOffset-$headHalfWidth,
+		$xEnd-0.75*$headLength,$yOffset, // slightly swept back, like the arrows of VectorMol 2
+		$xEnd-$headLength,$yOffset+$headHalfWidth,
+	),$color,$format); // >
+
 	$xOffset=$xEnd+$margin;
 }
 
@@ -442,6 +471,33 @@ function getImage($im,$colortransparent,$format) {
 	return ob_get_clean();
 }
 
+// Element colours as in VectorMol 2 (src/main.ts ELEMENT_COLOURS), so the lab journal shows structures like its editor.
+function getAtomColourTable() {
+	return array(
+		"N" => "#213C99", "O" => "#C42B2B", "S" => "#8A5A00", "P" => "#B4500F",
+		"F" => "#22775B", "Cl" => "#22775B", "Br" => "#9A3B1C", "I" => "#940094",
+		"B" => "#B0475F", "Si" => "#85622B",
+	);
+}
+
+// reuses a colour already in a palette image (GIF: 256 entries, a reaction paints many molecules into one image)
+function atomColourAlloc(& $im,$hex,$format) {
+	$r=hexdec(substr($hex,1,2));
+	$g=hexdec(substr($hex,3,2));
+	$b=hexdec(substr($hex,5,2));
+	if ($format=="png" || $format=="gif") {
+		$existing=imagecolorexact($im,$r,$g,$b);
+		if ($existing!=-1) {
+			return $existing;
+		}
+	}
+	return colorAlloc($im,$r,$g,$b,$format);
+}
+
+function getNonmetals() { // everything else in the periodic table is drawn violet, as in VectorMol 2
+	return array("H","D","T","He","B","C","N","O","F","Ne","Si","P","S","Cl","Ar","Ge","As","Se","Br","Kr","Sb","Te","I","Xe","At","Rn");
+}
+
 function getChargeText($charge) {
 	if ($charge==1) { // Ladungssymbol => sup
 		return "+";
@@ -472,8 +528,8 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 	
 	transformMoleculeForDisplay($molecule);
 	
-	$sup_px=4;
-	$sub_px=4;
+	$sup_px=round(4*atom_font_scale/font_scale); // super-/subscript offsets grow with the atom symbols
+	$sub_px=round(4*atom_font_scale/font_scale);
 	$right_text=2;
 	$att_radius=5;
 	
@@ -600,15 +656,18 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 		}
 	}
 	
-	$atomColors=array(
-		"N" => $colorIndex["blue"], 
-		"O" => $colorIndex["red"], 
-		"F" => $colorIndex["pink"], 
-		"Cl" => $colorIndex["pink"], 
-		"Br" => $colorIndex["pink"], 
-		"I" => $colorIndex["pink"], 
-		"S" => $colorIndex["yellow"]
-	);
+	// atom colours of VectorMol 2 (src/main.ts ELEMENT_COLOURS): per element, metals violet
+	global $pse;
+	$atomColors=array();
+	foreach (getAtomColourTable() as $symbol => $hex) {
+		$atomColors[$symbol]=atomColourAlloc($im,$hex,$format);
+	}
+	$metalColor=atomColourAlloc($im,"#6B35B8",$format);
+	if (is_array($pse)) foreach ($pse as $symbol => $number) {
+		if (!isset($atomColors[$symbol]) && !in_array($symbol,getNonmetals())) {
+			$atomColors[$symbol]=$metalColor;
+		}
+	}
 
 	// Atome drauf
 	for ($a=0;$a<arrCount($molecule["atoms"]??null);$a++) {
@@ -637,8 +696,8 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 			// isotopic superscript left
 			if (($molecule["atoms"][$a][IS_ISOTOPE]??false) && !($molecule["atoms"][$a]["hideMass"]??false)) {
 				$supText=round($molecule["atoms"][$a][MASS]);
-				list($thisW,$thisH)=getTextDimensions($supText,font_scale);
-				drawTextWithBG($im,$thisX-$thisW,$thisY-$sup_px,$supText,$thisColor,4,null,font_scale*0.85,$format); // $white
+				list($thisW,$thisH)=getTextDimensions($supText,atom_font_scale);
+				drawTextWithBG($im,$thisX-$thisW,$thisY-$sup_px,$supText,$thisColor,4,null,atom_font_scale*0.85,$format); // $white
 			}
 			
 			$thisT.=$molecule["atoms"][$a]["assign"]??"";
@@ -668,7 +727,7 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 				$thisColor, 
 				5, 
 				$colorIndex["transparent"], 
-				font_scale, 
+				atom_font_scale, 
 				$format
 			);
 			// drawTextWithBG($im,$x,$y,$text,$textColor,$orientation=0,$bgColor=null,$size_scale=1)
@@ -684,14 +743,14 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 				
 				$supText.=getChargeText($charge);
 				
-				drawTextWithBG($im,$thisX+0.5*$thisW,$thisY-$sup_px,$supText,$thisColor,4,null,font_scale*0.85,$format); // $white
+				drawTextWithBG($im,$thisX+0.5*$thisW,$thisY-$sup_px,$supText,$thisColor,4,null,atom_font_scale*0.85,$format); // $white
 				
 				// tiefgestellt
 				$subText="";
 				if ($iHyd>1) { // Zahl der Hs => sub
 					$subText.=$iHyd;
 				}
-				drawTextWithBG($im,$thisX+0.5*$thisW,$thisY+$sub_px,$subText,$thisColor,4,null,font_scale*0.85,$format); // $white
+				drawTextWithBG($im,$thisX+0.5*$thisW,$thisY+$sub_px,$subText,$thisColor,4,null,atom_font_scale*0.85,$format); // $white
 			}
 		}
 		

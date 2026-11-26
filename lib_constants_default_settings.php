@@ -72,8 +72,8 @@ function getDefaultGlobalSettings() {
 			"press" => "1",
 			"duration" => "1",
 		),
-		"applet_code" => "VectorMol",
-		"applet_rxn_code" => "VectorMol",
+		"applet_code" => "VectorMol2",
+		"applet_rxn_code" => "VectorMol2",
 		
 		"safety_sheet_lang" => "de", 
 		"alt_safety_sheet_lang" => "en", 

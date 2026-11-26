@@ -28,8 +28,105 @@ require_once "lib_global_funcs.php";
 require_once "lib_global_settings.php";
 require_once "lib_simple_forms.php";
 require_once "lib_navigation.php";
+require_once "lib/theme/themes.php";
 pageHeader();
 $color="blue";
+
+if (!oeThemeIsClassic()) {
+	showModernTopnav();
+	completeDoc();
+	exit();
+}
+
+// One slim toolbar (VectorMol 2 style). Same links, permissions and selection counter as the classic bar below.
+function showModernTopnav() {
+	global $permissions,$g_settings,$db_user,$db_server,$db_name,$other_db_data;
+
+	$link=function ($url,$icon,$text,$target,$extra="") {
+		return "<a class=\"oe-nav\" href=\"".$url."\" target=\"".$target."\"".$extra.">".oeInlineIcon($icon)."<span>".$text."</span></a>";
+	};
+
+	if (($_REQUEST["mode"]??null)=="lj") { // lab journal (lj_main.php): the links of its side panel
+		$params=getSelfRef(array("~script~","table","mode","no_cache","cached_query"));
+		$items=$link("sidenav.php?desired_action=lab_journal&table=reaction&".$params,"search",s("search_menu"),"sidenav");
+		if ($permissions & _chemical_read) {
+			$items.=$link("main.php?".$params,"chemical_storage_sm",s("change_to_inventory_menu"),"_top");
+		}
+		$items.=$link("list.php?table=lab_journal&dbs=-1&".$params,"lab_journal_sm",s("edit_lab_journals"),"mainpage");
+		$items.=$link("list.php?table=project&dbs=-1&".$params,"project_sm",s("edit_projects"),"mainpage");
+		$items.=$link("list.php?table=data_publication&dbs=-1&".$params,"data_publication_sm",s("edit_data_publications"),"mainpage");
+		$items.=$link("lj_main.php?desired_action=search&table=literature&".$params,"literature_sm",s("edit_literature"),"_top");
+		$items.=$link("sidenav.php?desired_action=settings_lj&".$params,"list_options_sm",s("settings_menu"),"sidenav");
+	}
+	else { // inventory (main.php)
+		$items=$link("sidenav.php?desired_action=search&table=chemical_storage&".getSelfRef(array("~script~","table")),"search",s("search_menu"),"sidenav");
+		if ($permissions & (_lj_read+_lj_read_all)) {
+			$items.=$link("lj_main.php?".getSelfRef(array("~script~","ref_cache_id")),"lab_journal_sm",s("change_to_lj_menu"),"_top");
+		}
+		$items.=$link("sidenav.php?desired_action=settings&".getSelfRef(array("~script~")),"list_options_sm",s("settings_menu"),"sidenav");
+		if ($permissions & (_order_accept + _order_approve + _admin)) {
+			$order_action=(($g_settings["order_system"]??null)=="mpi_kofo")?"mpi_order":"order";
+			$items.=$link("sidenav.php?desired_action=".$order_action."&".getSelfRef(array("~script~","table")),"chemical_order_sm",s("order_system"),"sidenav");
+		}
+		$items.="<a class=\"oe-nav oe-selection\" href=\"list.php?table=chemical_storage&query=&filter_disabled=1&selected_only=1&per_page=-1&buttons=print_labels&".getSelfRef(array("~script~"))."\" target=\"mainpage\">".
+			oeInlineIcon("select_sm")."<span id=\"selectInfo\"></span></a>";
+	}
+
+	// databases: shown as a tooltip on the user chip, they rarely change
+	$other_db_names=array();
+	$disabled_db_names=array();
+	for ($a=0;$a<arrCount($other_db_data);$a++) {
+		if (in_array($other_db_data[$a]["other_db_id"],$_SESSION["other_db_disabled"])) {
+			$disabled_db_names[]=$other_db_data[$a]["db_beauty_name"];
+		}
+		else {
+			$other_db_names[]=$other_db_data[$a]["db_beauty_name"];
+		}
+	}
+	$db_info=s("more_databases").": ".(count($other_db_names)?join(", ",$other_db_names):s("no_databases")).
+		(count($disabled_db_names)?" · ".s("disabled_databases").": ".join(", ",$disabled_db_names):"");
+
+	echo "<link href=\"style.css.php\" rel=\"stylesheet\" type=\"text/css\">
+</head>
+<body class=\"oe-topnav\">
+<nav class=\"oe-bar\">".$items."
+<span class=\"oe-fill\"></span>
+<span class=\"oe-user\" title=\"".htmlspecialchars(strip_tags(s("you_are_logged_in_as")." ".$db_user." ".s("you_are_logged_in_on")." ".$db_server."/".$db_name)." · ".strip_tags($db_info))."\">".
+	oeInlineIcon("person_sm",16)."<b>".htmlspecialchars($db_user)."</b><span class=\"oe-db\">".htmlspecialchars($db_name)."</span></span>
+".oeThemeSelect()."
+<a class=\"oe-nav oe-logout\" title=\"".htmlspecialchars(strip_tags(s("logout")))."\" href=\"index.php?desired_action=logout&".getSelfRef(array("~script~"))."\" target=\"_top\">".oeInlineIcon("exit_sm")."<span>".s("logout")."</span></a>
+</nav>".
+	script.getTopnavSelectionJS()._script."
+</body>
+</html>";
+}
+
+function getTopnavSelectionJS() {
+	return "
+var numberSelected=".intval(getSelectionCount("chemical_storage")).";
+function updateNumberSelected() {
+	if (!document.getElementById(\"selectInfo\")) { // lab journal bar has no selection counter
+		return;
+	}
+	if (numberSelected>0) {
+		setiHTML(\"selectInfo\",\"".s("selected").": \"+numberSelected);
+	}
+	else {
+		setiHTML(\"selectInfo\",".fixStr(s("nothing_selected")).");
+	}
+}
+function changeTotalSelect(changeBy) {
+	numberSelected+=changeBy;
+	updateNumberSelected()
+}
+function resetTotalSelect() {
+	top.comm.location.href=\"manageSelect.php?desired_action=reset&table=chemical_storage\";
+	numberSelected=0;
+	updateNumberSelected()
+}
+updateNumberSelected();
+";
+}
 
 echo style."
 body {font-family:Arial,Verdana,Helvetica,sans-serif;background-image:url(lib/top_blue.png)}
@@ -129,7 +226,7 @@ if (count($disabled_db_names)) {
 	echo s("disabled_databases").": ".join(",",$disabled_db_names);
 }
 
-echo "</div>".
+echo " &nbsp; ".oeThemeSelect()."</div>".
 script."
 var numberSelected=".intval(getSelectionCount("chemical_storage")).";
 function updateNumberSelected() {

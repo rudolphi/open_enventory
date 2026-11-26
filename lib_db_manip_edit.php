@@ -2246,7 +2246,7 @@ WHERE chemical_storage_id=".fixNull($pk).";";
 		$reaction["identifier"]=$identifier;
 		$reaction["stoch_coeff"]=$stoch_coefficients;
 		
-		list($gif,$svg)=getReactionGif($reaction,rxn_gif_x,rxn_gif_y,0,1,6,array("png","svg"));
+		list($gif,$svg)=getReactionGif($reaction,rxn_gif_x,rxn_gif_y,0,1,7,array("png","svg")); // 7 = 1 colour + 2 identifier + 4 stoich. coeff.
 		
 		$reaction_prototype_text="";
 		if (!empty($_REQUEST["reaction_prototype"]??"") && !empty($_REQUEST["reaction_prototype_db_id"])) {
@@ -2329,7 +2329,7 @@ WHERE chemical_storage_id=".fixNull($pk).";";
 					
 					// take yield for 1st product
 					
-					list($gif,$svg)=getMoleculeGif($molecule_search,rc_gif_x,rc_gif_y,0,1,false,array("png","svg"));
+					list($gif,$svg)=getMoleculeGif($molecule_search,rc_gif_x,rc_gif_y,0,1,true,array("png","svg")); // coloured heteroatoms, like molecules
 					
 					//~ $_REQUEST["additionalFields"][]="yield";
 					//~ $_REQUEST["yield"]=

@@ -63,9 +63,16 @@ function getSciflectionButton($showMenu=false) {
 		"limit" => 1,
 	));
 	if (!arrCount($sciflectionData)) {
+		$classic=oeThemeIsClassic(); // modern skins: not connected yet -> icon only, the explanation goes into the tooltip
 		if ($permissions & _lj_admin) {
 			$text=s_rnd("sciflectionQuote");
+			if (!$classic) {
+				return "<a href=\"sciflectionSignup.php\" class=\"imgButtonSm\" title=".fixStr(strip_tags(s("sciflectionSignup"))." – ".strip_tags($text))."><img src=\"lib/sciflection_sm.png\" border=\"0\" alt=\"Sciflection\"></a>";
+			}
 			return "<a href=\"sciflectionSignup.php\" class=\"imgButtonSm\" title=".fixStr($text)."><img src=\"lib/sciflection_sm.png\" border=\"0\"" . getTooltip("sciflectionSignup") . ">" . strcut($text,25) . "</a>";
+		}
+		if (!$classic) {
+			return "<a href=\"" . SCIFLECTION_URL . "\" class=\"imgButtonSm\" target=\"_blank\" title=".fixStr("sciflection.com – ".strip_tags(s("sciflectionAdmin")))."><img src=\"lib/sciflection_sm.png\" border=\"0\" alt=\"Sciflection\"></a>";
 		}
 		return "<a href=\"" . SCIFLECTION_URL . "\" class=\"imgButtonSm\"><img src=\"lib/sciflection_sm.png\" border=\"0\"" . getTooltipP("sciflection.com") . " target=\"_blank\">" . s("sciflectionAdmin") . "</a>";
 	}
@@ -156,6 +163,9 @@ function getInventoryButton() {
 	$retval="
 <a href=".fixStr("lj_main.php?".getSelfRef(array("~script~","table","cached_query","dbs","fields","order_by","db_id","pk","per_page","style","ref_cache_id")))." target=\"_blank\" class=\"imgButtonSm\"><img src=\"lib/new_win_lab_journal_sm.png\" border=\"0\"".getTooltip("open_new_lj_menu")."></a>
 </td><td>";
+	if (!oeThemeIsClassic()) { // modern skins: inventory and logout are in the top bar (topnav.php)
+		return $retval;
+	}
 	if ($permissions & _chemical_read) {
 		$retval.="<a href=".fixStr("main.php?".getSelfRef(array("~script~","table","cached_query","dbs","fields","order_by","db_id","pk","per_page","style","ref_cache_id")))." target=\"_top\" class=\"imgButtonSm\"><img src=\"lib/chemical_storage_sm.png\" border=\"0\"".getTooltip("change_to_inventory_menu")."></a>
 </td><td>";

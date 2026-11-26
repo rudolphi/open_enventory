@@ -371,18 +371,30 @@ dependent={\"dbs\":[\"val32\"],\"val32\":[\"val0\"],\"val0\":[\"val1\"],\"val1\"
 		"</td></tr></table></form>
 		<div class=\"text\"><img width=\"220\" height=\"10\" border=\"0\" src=\"lib/link.gif\"></div>";
 	
-	// additional links
-	if ($permissions & _chemical_read) {
+	// additional links (modern skins have most of them in the top bar, topnav.php?mode=lj)
+	$ljClassic=oeThemeIsClassic();
+	if ($ljClassic && ($permissions & _chemical_read)) {
 		showSideLink(array("url" => "main.php?".$linkParams, "text" => s("change_to_inventory_menu"), "target" => "_top"));
 	}
-	
-	showProjectLinks($linkParams);
-	showSideLink(array("url" => "list.php?table=lab_journal&dbs=-1&".$linkParams, "text" => s("edit_lab_journals"), "target" => "mainpage", ));
-	showSideLink(array("url" => "list.php?table=data_publication&dbs=-1&".$linkParams, "text" => s("edit_data_publications"), "target" => "mainpage", ));
+
+	if ($ljClassic) {
+		showProjectLinks($linkParams);
+		showSideLink(array("url" => "list.php?table=lab_journal&dbs=-1&".$linkParams, "text" => s("edit_lab_journals"), "target" => "mainpage", ));
+		showSideLink(array("url" => "list.php?table=data_publication&dbs=-1&".$linkParams, "text" => s("edit_data_publications"), "target" => "mainpage", ));
+	}
+	elseif (!empty($person_id)) { // "my projects" has no place in the top bar
+		showSideLink(array(
+			"url" => getCombiButtonURL(array("table" => "project", "this_pk_name" => "project_person.person_id", "db_id" => -1, "pk" => $person_id, )),
+			"text" => s("my_projects"),
+			"target" => "mainpage",
+		));
+	}
 	//~ showSideLink(array("url" => "list.php?table=reaction_type&dbs=-1&".$linkParams, "text" => s("edit_reaction_types"), "target" => "mainpage"));
 	//~ showSideLink(array("url" => "list.php?table=literature&dbs=-1&".$linkParams, "text" => s("edit_literature"), "target" => "mainpage"));
-	showSideLink(array("url" => "lj_main.php?desired_action=search&table=literature&".$linkParams, "text" => s("edit_literature"), "target" => "_top"));
-	
+	if ($ljClassic) {
+		showSideLink(array("url" => "lj_main.php?desired_action=search&table=literature&".$linkParams, "text" => s("edit_literature"), "target" => "_top"));
+	}
+
 	// bestellt
 	if ($permissions & (_order_order + _admin)) {
 		showSideLink(array(
@@ -401,8 +413,12 @@ dependent={\"dbs\":[\"val32\"],\"val32\":[\"val0\"],\"val0\":[\"val1\"],\"val1\"
 		));
 	}
 	
-	showSideLink(array("url" => "sidenav.php?desired_action=settings_lj&".$linkParams,"text" => s("settings_menu")));
-	showSideLink(array("url" => "index.php?desired_action=logout&".$linkParams,"text" => s("logout"), "target" => "_top"));
+	if ($ljClassic) {
+		showSideLink(array("url" => "sidenav.php?desired_action=settings_lj&".$linkParams,"text" => s("settings_menu")));
+		showSideLink(array("url" => "index.php?desired_action=logout&".$linkParams,"text" => s("logout"), "target" => "_top"));
+		// the classic lab journal has no top bar: the skin choice lives here
+		echo "<p style=\"color:black;background-color:white;padding:4px 8px;margin:6px 4px\">".oeThemeSelect()." </p>"; // the select brings its label "Skin"
+	}
 
 break;
 

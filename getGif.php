@@ -99,7 +99,7 @@ else {
 		mysqli_close($db);
 	}
 	elseif (!empty($_REQUEST["reaction_id"]??"") && loginToDB(false)) {
-		if ($format??null=="svg" || (!isset($format) && $useSvg) ) {
+		if ($format=="svg" || (empty($format) && $useSvg) ) { // was "$format??null=="svg"", which never matched
 			$resultList=mysql_select_array(array(
 				"table" => "reaction_svg", 
 				"filter" => "reaction_id=".fixNull($_REQUEST["reaction_id"]), 
@@ -162,6 +162,9 @@ if (empty($output)) {
 if (empty($mime)) {
 	$mime=getMimeFromExt($format);
 }
+if ($format=="svg") { // getMimeFromExt() does not know svg (octet-stream), which <object> does not display
+	$mime="image/svg+xml";
+}
 
 if (empty($_REQUEST["save"])) { // display image in browser
 	header(getHeaderFromMime($mime));
@@ -196,5 +199,29 @@ else { // download
 	}
 }
 
+if ($format=="svg" && empty($_REQUEST["save"])) {
+	// modern skins: structures on white instead of the old blue page colour
+	require_once __DIR__."/lib/theme/themes.php";
+	// images stored before the switch to VectorMol 2's colours use the renderer's old primary colours
+	$oldAtomColours=array("#0000ff" => "#213C99", "#ff0000" => "#C42B2B", "#ff00ff" => "#22775B", "#bfbf00" => "#8A5A00");
+	if (($_COOKIE["oe_atom_colours"]??"1")==="0") {
+		// "Atome farbig" switched off in VectorMol 2's settings (copied to this cookie by every page): black atoms
+		require_once __DIR__."/lib_draw_molecule.php";
+		$colours=array_merge(array_keys($oldAtomColours),array_values(getAtomColourTable()),array("#6B35B8"));
+		foreach ($colours as $c) {
+			$output=str_ireplace(array("fill=\"".$c."\"","stroke=\"".$c."\""),array("fill=\"#000000\"","stroke=\"#000000\""),$output);
+		}
+	}
+	if (!oeThemeIsClassic()) {
+		$output=str_ireplace("fill=\"".defBgColor."\"","fill=\"#FFFFFF\"",$output);
+		foreach ($oldAtomColours as $old => $new) {
+			$output=str_ireplace(array("fill=\"".$old."\"","stroke=\"".$old."\""),array("fill=\"".$new."\"","stroke=\"".$new."\""),$output);
+		}
+		if (oeThemeIsDark()) { // dark skin: light structures on the dark ground (the "System" skin inverts them by CSS instead)
+			$output=oeDarkStructureSvg($output);
+			header("Cache-Control: private, no-cache"); // same address, other colours per skin
+		}
+	}
+}
 echo $output;
 ?>

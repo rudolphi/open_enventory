@@ -594,7 +594,8 @@ function make_wyzz(textareaID) {
 	+'</td></tr></table>\n';
 
 	// Insert toolbar after the textArea
-	document.getElementById(n).insertAdjacentHTML("afterEnd", toolbar+toolbar2+iframe);
+	// wrapped, so the modern skins can show both toolbars as one bar, only while the editor is in use (lib/theme/oe-theme.css)
+	document.getElementById(n).insertAdjacentHTML("afterEnd", '<div class="wyzz_wrap" id="wyzz_wrap'+n+'"><div class="wyzz_bars">'+toolbar+toolbar2+'</div>'+iframe+'</div>');
 
 	// Give the iframe the required height and width
 	document.getElementById("wysiwyg"+n).style.height=wyzzH+"px";

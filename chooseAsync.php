@@ -545,7 +545,7 @@ break;
 case "loadReactionRef": // load data for reaction that has been set as reference, for comparison
 	echo getRefReaction("parent.")."
 if (top.sidenav) {
-var iHTML=".fixStr("<a href=\"Javascript:clearRefRxn()\"><img src=\"lib/del.png\" width=\"16\" height=\"17\" border=\"0\" style=\"float:left\"></a>".
+var iHTML=".fixStr("<a href=\"Javascript:clearRefRxn()\"><img src=\"lib/del.png\" width=\"16\" height=\"17\" border=\"0\"".getTooltip("clear_field")." style=\"float:left\"></a>".
 showHidden(array("int_name" => "ref_reaction_db_id", "value" => $_REQUEST["ref_reaction_db_id"], )).
 showHidden(array("int_name" => "ref_reaction_id", "value" => $_REQUEST["ref_reaction_id"], )).
 s("compare_to1")." <b>")."+parent.getReactionName(parent.ref_reaction)+".fixStr("</b>".s("compare_to2")).";
@@ -877,7 +877,7 @@ if (is_array($_REQUEST["molecule_UID"] ?? null)) {
 				$molecule["identifier"][ $molecule["reactants"]+$a ]=$a+1;
 			}
 			//~ print_r($molecule);die();
-			list($_SESSION["gifFile"][$imgUID],$_SESSION["svgFile"][$imgUID])=getReactionGif($molecule,$_REQUEST["width_".$UID],$_REQUEST["height_".$UID],0,1,2,array("png","svg"));
+			list($_SESSION["gifFile"][$imgUID],$_SESSION["svgFile"][$imgUID])=getReactionGif($molecule,$_REQUEST["width_".$UID],$_REQUEST["height_".$UID],0,1,3,array("png","svg")); // 3 = colour + identifier
 		}
 		else {
 			$molecule=readMolfile($molfile);

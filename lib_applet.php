@@ -24,8 +24,8 @@ along with open enventory.  If not, see <http://www.gnu.org/licenses/>.
 require_once "lib_simple_forms.php";
 require_once "lib_array.php";
 
-$available_applets=array("VectorMol","ketcher","ketcher2","ChemDoodle","MarvinJS"); //,"ChemDrawJS"
-$available_rxn_applets=array("VectorMol","ketcher","ketcher2","ChemDoodle");//,"ChemDrawJS"
+$available_applets=array("VectorMol2","VectorMol","ketcher","ketcher2","ChemDoodle","MarvinJS"); //,"ChemDrawJS"
+$available_rxn_applets=array("VectorMol2","VectorMol","ketcher","ketcher2","ChemDoodle");//,"ChemDrawJS"
 
 function getAppletSetting($mode="") {
 	if ($mode=="rxn") {
@@ -94,6 +94,9 @@ function getAppletHTML1($paramHash=array()) { // part before name
 	case "text":
 		$retval="<textarea rows=\"15\" cols=\"100\" id=";
 	break;
+	case "VectorMol2":
+		$retval.="<iframe src=\"VecMol2/index.html?mode=".($paramHash["mode"]??"")."&lang=".$lang."&embedded=true\" onLoad=\"loadTemplates(this);\" id=";
+	break;
 	default:
 	case "VectorMol":
 		$retval.="<iframe src=\"VecMol/index.html?mode=".($paramHash["mode"]??"")."&lang=".$lang."&embedded=true\" onLoad=\"loadTemplates(this);\" id=";
@@ -120,6 +123,9 @@ function getAppletHTML2($paramHash=array()) { // part after name
 	if (($paramHash["copyPasteButtons"]??false) && !empty($paramHash["appletName"]??"")) {
 		$copyPasteText.="<td>".getCopyButton($paramHash)."</td><td>".getPasteButton($paramHash)."</td>";
 	}
+	if (!empty($paramHash["extraButtons"]??"")) { // further icon buttons next to copy/paste, e.g. "open molfile" in editWin.php
+		$copyPasteText.="<td>".$paramHash["extraButtons"]."</td>";
+	}
 	
 	fixForce($paramHash);
 	switch ($paramHash["force"]) {
@@ -138,11 +144,21 @@ function getAppletHTML2($paramHash=array()) { // part after name
 	case "text":
 		$appletVal="></textarea>".$copyPasteText."</tr></table>";
 	break;
+	case "VectorMol2":
+		$appletVal="></iframe>".$copyPasteText."<td style=\"background-color:white;color:black\"><span class=\"very_small\">VectorMol 2 on <a href=\"https://github.com/samchemman/octet-draw\" target=\"_blank\">Octet</a>, Apache License 2.0</span></td></tr></table>";
+	break;
 	case "VectorMol":
 	default:
 		$appletVal="></iframe>".$copyPasteText."<td style=\"background-color:white;color:black\"><span class=\"very_small\"><a href=\"http://sciformation.com/vectormol.html?lang=".$lang."\" target=\"_blank\">VectorMol</a> &copy; 2012-2022 Sciformation Consulting GmbH</td></tr></table>";
 	}
 	
+	if (!empty($paramHash["trailingButtons"]??"")) { // buttons at the right end of the same row, e.g. cancel / OK in editWin.php
+		$pos=strrpos($appletVal,"</tr></table>");
+		if ($pos!==false) {
+			$appletVal=substr_replace($appletVal,"<td class=\"oe-fill-cell\" style=\"width:100%\"></td>".$paramHash["trailingButtons"],$pos,0);
+		}
+	}
+
 	if ($paramHash["percentSize"]??false) {
 		$retval.=addslashes($appletVal);
 	}

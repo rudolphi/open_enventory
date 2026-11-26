@@ -509,7 +509,7 @@ switch ($_REQUEST["desired_action"]) {
 			}
 			
 			// RXNfile -> image
-			list($gif,$svg)=getReactionGif($reaction,rxn_gif_x,rxn_gif_y,0,1,6,array("png","svg"));
+			list($gif,$svg)=getReactionGif($reaction,rxn_gif_x,rxn_gif_y,0,1,7,array("png","svg")); // 7 = with colour
 			// save to DB
 			$sql_query[]="UPDATE reaction SET ".
 			"rxn_gif_file=".fixBlob($gif).",".
@@ -952,7 +952,7 @@ switch ($_REQUEST["desired_action"]) {
 								$reaction["identifier"]=$identifier;
 								$reaction["stoch_coeff"]=$stoch_coefficients;
 								
-								list($gif,$svg)=getReactionGif($reaction,rxn_gif_x,rxn_gif_y,0,1,6,array("png","svg"));
+								list($gif,$svg)=getReactionGif($reaction,rxn_gif_x,rxn_gif_y,0,1,7,array("png","svg")); // 7 = with colour
 								$sql="UPDATE reaction SET rxn_gif_file=".fixBlob($gif).",rxn_svg_file=".fixBlob($svg)." WHERE reaction_id=".fixNull($result["reaction_id"]).";";
 								mysqli_query($db,$sql) or die($sql.mysqli_error($db));
 							}

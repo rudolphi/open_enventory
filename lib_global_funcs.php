@@ -570,7 +570,12 @@ function pageHeader($connectDB=true,$allowLoginForm=true,$autoCloseSession=true,
 	*/
 	global $db,$other_db_data,$other_db_disabled,$db_server,$db_user,$db_pw,$permissions,$db_name,$lang,$person_id,$page_type,$useSvg,$settings;
 	$retval=false;
-	
+
+	if ($allowLoginForm) { // HTML pages: swap the old PNG/GIF icons for the skin's line icons (lib/theme/themes.php)
+		require_once __DIR__."/lib/theme/themes.php";
+		ob_start("oeIconFilter");
+	}
+
 	if (allowSvg && isUaSvgCapable()) {
 		$useSvg=true;
 	}

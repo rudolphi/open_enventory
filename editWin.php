@@ -701,7 +701,7 @@ END
 END;
 
 if ($useSvg) {
-	echo '<object data=\"getGif.php?db_id="+a_db_id+"&"+opener.SILimgGetParams(list_int_name,gc_rc_uids[b],"molfile_blob")+"\" width="+fixStr(rc_gif_x)+" height="+fixStr(rc_gif_y)+" type=\"image/svg+xml\"></object>';
+	echo '<img src=\"getGif.php?db_id="+a_db_id+"&"+opener.SILimgGetParams(list_int_name,gc_rc_uids[b],"molfile_blob")+"\" width="+fixStr(rc_gif_x)+" height="+fixStr(rc_gif_y)+">'; // <img> for SVG too
 }
 else {
 	echo '<img src=\"getGif.php?db_id="+a_db_id+"&"+opener.SILimgGetParams(list_int_name,gc_rc_uids[b],"molfile_blob")+"\" width="+fixStr(rc_gif_x)+" height="+fixStr(rc_gif_y)+">';
@@ -858,64 +858,50 @@ case "rxn": // edit reaction
 stylesheet.
 loadJS(array("molecule_edit.js",),"lib/").
 "</head>
-<body>
-<div style=\"width:360px;text-align:right\">";
+<body class=\"oe-editwin\">
+<div>";
 	showCommFrame(array("debug" => false));
 	copyPasteAppletHelper(array(
-		"mode" => $_REQUEST["mode"], 
+		"mode" => $_REQUEST["mode"],
 	));
-	
+
+	// "open molfile": one icon next to copy/paste; it opens the file dialog of the hidden file input below, choosing a file uploads it
+	$openMolfileButton="<a href=\"javascript:void document.getElementById('load_molfile').click()\" class=\"imgButtonSm\" title=".fixStr(strip_tags(s("upload_molfile")))."><img src=\"".(oeThemeIsClassic()?"lib/molfile_sm.png":"lib/theme/icons/open_molfile_sm.svg")."\" border=\"0\" alt=".fixStr(strip_tags(s("upload_molfile")))."></a>";
+
+	// right end of the same row: moving to the previous/next line (sub-item lists only), then cancel and OK
+	$rowEnd="";
+	if (!empty($_REQUEST["UID"])) {
+		$rowEnd.="<td class=\"oe-editwin-nav\" title=".fixStr(strip_tags(s("arrows_molecule_edit"))).">";
+		if (!empty($_REQUEST["group"])) {
+			$rowEnd.="<a href=\"Javascript:SILmoveHorizontal(-1); \"><img src=\"lib/left.png\" width=\"14\" height=\"16\" border=\"0\"".getTooltip("move_left")."></a>";
+		}
+		$rowEnd.="<a href=\"Javascript:SILmoveVertical(-1); \"><img src=\"lib/up.png\" width=\"16\" height=\"14\" border=\"0\"".getTooltip("move_up")."></a>".
+			"<a href=\"Javascript:SILmoveVertical(1); \"><img src=\"lib/down.png\" width=\"16\" height=\"14\" border=\"0\"".getTooltip("move_down")."></a>";
+		if (!empty($_REQUEST["group"])) {
+			$rowEnd.="<a href=\"Javascript:SILmoveHorizontal(1); \"><img src=\"lib/right.png\" width=\"14\" height=\"16\" border=\"0\"".getTooltip("move_right")."></a>";
+		}
+		$rowEnd.="</td>";
+	}
+	$rowEnd.="<td class=\"oe-editwin-btn\"><input type=\"button\" value=".fixStr(s("cancel"))." onClick=\"self.close(); \"></td>".
+		"<td class=\"oe-editwin-btn\"><input type=\"button\" class=\"oe-primary\" value=".fixStr(s("ok"))." onClick=\"okClicked(); \"></td>";
+
 	echo getAppletHTML(array(
-		"appletName" => "JME", 
-		"mode" => $_REQUEST["mode"], 
-		"width" => "90%", 
-		"height" => "70%", 
-		"copyPasteButtons" => true, 
-		"force" => $_REQUEST["force"], 
+		"appletName" => "JME",
+		"mode" => $_REQUEST["mode"],
+		"width" => "100%",
+		"height" => "70%",
+		"copyPasteButtons" => true,
+		"extraButtons" => $openMolfileButton,
+		"trailingButtons" => $rowEnd,
+		"force" => $_REQUEST["force"],
 	)).
 "<form name=\"main\" onSubmit=\"return checkForm()\" method=\"post\" enctype=\"multipart/form-data\">
-<table class=\"noborder\"><tbody><tr><td>
-".s("upload_molfile")."
-</td><td>
-<input type=\"file\" name=\"load_molfile\" id=\"load_molfile\">".
+<input type=\"file\" name=\"load_molfile\" id=\"load_molfile\" accept=\".mol,.rxn,.sdf,.sd\" style=\"display:none\" onChange=\"if (checkForm()) { document.main.submit(); }\">".
 simpleHidden("int_name").
 simpleHidden("UID").
 simpleHidden("field").
 simpleHidden("group").
-"</td><td>
-<input type=\"submit\" value=".fixStr(s("upload")).">
-</td></tr>
-</tbody></table>
-<table class=\"noborder\"><tbody>
-<tr><td>
-</td><td>
-<input type=\"button\" value=".fixStr(s("ok"))." onClick=\"okClicked(); \">
-</td><td>
-<input type=\"button\" value=".fixStr(s("cancel"))." onClick=\"self.close(); \">
-</td>";
-
-	if (!empty($_REQUEST["UID"])) {
-		if (!empty($_REQUEST["group"])) {
-			echo "
-<td>
-<a href=\"Javascript:SILmoveHorizontal(-1); \"><img src=\"lib/left.png\" width=\"14\" height=\"16\" border=\"0\"".getTooltip("move_left")."></a>
-</td>";
-		}
-		echo "
-<td style=\"text-align:center\">
-<a href=\"Javascript:SILmoveVertical(-1); \"><img src=\"lib/up.png\" width=\"16\" height=\"14\" border=\"0\"".getTooltip("move_up")."></a>
-<a href=\"Javascript:SILmoveVertical(1); \"><img src=\"lib/down.png\" width=\"16\" height=\"14\" border=\"0\"".getTooltip("move_down")."></a>
-</td>";
-		if (!empty($_REQUEST["group"])) {
-			echo "
-<td>
-<a href=\"Javascript:SILmoveHorizontal(1); \"><img src=\"lib/right.png\" width=\"14\" height=\"16\" border=\"0\"".getTooltip("move_right")."></a>
-</td>";
-		}
-		echo "<td>".s("arrows_molecule_edit")."</td>";
-	}
-	echo "</tr></tbody></table>
-</form>
+"</form>
 </div>
 ".script."
 

@@ -30,6 +30,7 @@ pageHeader(true,false,false,true);
 $inputBg=($g_settings["highlight_inputs"]??false?"white":"transparent");
 
 header(getHeaderFromMime("text/css"));
+header("Cache-Control: no-cache"); // the skin depends on a cookie
 if (false && $_SERVER["HTTP_CACHE_CONTROL"]=="max-age=0") { // gain some speed
 	header("HTTP/1.x 304 Not Modified");
 	exit();
@@ -288,4 +289,9 @@ table.diff > * > tr > td { vertical-align:top;width:50% }
 .diff em * { background-color:lightblue }
 ";
 }
+
+// Modern skins (VectorMol 2 style), appended last so they override the rules above; screen only, printing unchanged.
+// The skin comes from the cookie set in the top bar; "classic" adds nothing.
+require_once __DIR__."/lib/theme/themes.php";
+echo oeThemeCss(($_REQUEST["style"]??null)=="sidenav");
 ?>

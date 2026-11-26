@@ -834,6 +834,7 @@ Il sistema elettronico di inventario permette di accedere ai dati fisici ed alle
 	"KL_applet" => "IMES (Otmar Ginkel, TU Kaiserslautern)",
 	"ChemDraw" => "ChemDraw (requires local installation)",
 	"VectorMol" => "Sciformation VectorMol",
+	"VectorMol2" => "VectorMol 2 (Octet)",
 	"FlaME" => "FlaME (Flash)",
 	"SymyxDraw" => "SymyxDraw",
 	"SketchEl" => "SketchEl",

@@ -637,7 +637,7 @@ function getSubitemList(& $paramHash) {
 			}
 			
 			if (($fields[$a]["clearbutton"]??false) && in_array($type,array("","date","percent"))) {
-				$line_prototype.="<a id=".fixStr($unmasked_name."_button")." href=\"Javascript:clearInput(&quot;".$unmasked_name."&quot;)\"".$visibleText."><img src=\"lib/del.png\" width=\"16\" height=\"17\" border=\"0\" style=\"vertical-align:middle\"></a>";
+				$line_prototype.="<a id=".fixStr($unmasked_name."_button")." href=\"Javascript:clearInput(&quot;".$unmasked_name."&quot;)\"".$visibleText."><img src=\"lib/del.png\" width=\"16\" height=\"17\" border=\"0\"".getTooltip("clear_field")." style=\"vertical-align:middle\"></a>";
 			}
 			elseif ($type=="combo") { // button, div, <select
 				// select kriegt namen_select, onChange: Text => namen_rounded, value => namen
@@ -927,14 +927,10 @@ function getSubitemList(& $paramHash) {
 			
 			$params=" id=\"".$unmasked_name."_img\"".$commonParams;
 			$params_readOnly=" id=\"".$unmasked_name_readOnly."_img\"".$commonParams;
-			if ($useSvg) {
-				$line_prototype.="<object data=\"lib/1x1.svg\"".$params."></object>";
-				$line_prototype_readOnly.="<object data=\"lib/1x1.svg\"".$params_readOnly."></object>";
-			}
-			else {
-				$line_prototype.="<img src=\"lib/1x1.gif\"".$params.">";
-				$line_prototype_readOnly.="<img src=\"lib/1x1.gif\"".$params_readOnly.">";
-			}
+			// SVG as <img> too: an <object> takes the mouse events itself, which made the mouseover overlay flicker
+			$blank=($useSvg?"lib/1x1.svg":"lib/1x1.gif");
+			$line_prototype.="<img src=\"".$blank."\"".$params.">";
+			$line_prototype_readOnly.="<img src=\"".$blank."\"".$params_readOnly.">";
 			
 		break;
 		case "text":
@@ -1041,7 +1037,7 @@ controls[".fixStr($int_name)."][\"onBeforeDelete\"]=function(list_int_name,UID,p
 				"quot_list_int_name" => $quot_list_int_name, 
 				"int_name" => $int_name, 
 				"noUID" => true, 
-				"buttonText" => ifnotempty(" ",$paramHash["addText"]??""), 
+				"buttonText" => ifnotempty(" ",(function_exists("oeShortAddText")?oeShortAddText($paramHash["addText"]??""):($paramHash["addText"]??""))), // modern skins: "+ Edukt"
 			));
 		
 		// add buttons for multiple lines

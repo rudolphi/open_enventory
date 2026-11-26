@@ -225,12 +225,8 @@ function showImageOverlay($paramHash) { // $pkName,$db_id,$pk,$w,$h,$mode,$linkT
 		$commonParams.=" onMousemove=\"alignOverlay(event,".$paramHash["posFlags"].")\"";
 	}
 	
-	if ($useSvg) {
-		$retval="<object data=".$url.$commonParams." type=\"image/svg+xml\"></object>"; // <param name=\"src\" value=".$url.">
-	}
-	else {
-		$retval="<img src=".$url.$commonParams.">";
-	}
+	// SVG as <img> too: an <object> takes the mouse events itself, which made the mouseover overlay flicker
+	$retval="<img src=".$url.$commonParams.">";
 	return $retval;
 }
 

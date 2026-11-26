@@ -648,7 +648,7 @@ function getInput(& $paramHash) { // tableMode done
 	}
 	
 	if ($clearbutton && in_array($type,array("text","date","percent"))) {
-		$rwInput.="<a href=\"Javascript:clearControl(".fixQuot($int_name).")\"><img src=\"lib/del.png\" width=\"16\" height=\"17\" border=\"0\" style=\"vertical-align:middle\"></a>";
+		$rwInput.="<a href=\"Javascript:clearControl(".fixQuot($int_name).")\"><img src=\"lib/del.png\" width=\"16\" height=\"17\" border=\"0\"".getTooltip("clear_field")." style=\"vertical-align:middle\"></a>";
 	}
 	elseif ($type=="combo") {
 		$rwInput.="<a id=".fixStr($int_name."_button")." href=\"Javascript:toggleSelect(".fixQuot($int_name).")\">".
@@ -980,6 +980,10 @@ function getSelect(& $paramHash) {
 	
 	$tabText=getTab($paramHash["tab"]??null);
 	$showClear=(($paramHash["allowAuto"]??false) || ($paramHash["allowNone"]??false)) && ($paramHash["clearbutton"]??false);
+	// modern skins: a single select already offers its first entry ("any"/"none"), the clear button only repeats it
+	if ($showClear && empty($paramHash["multiMode"]) && function_exists("oeThemeIsClassic") && !oeThemeIsClassic()) {
+		$showClear=false;
+	}
 	
 	if ($showClear) {
 		$onChange.="updateClear(".fixQuot($int_name).");";
@@ -1025,7 +1029,7 @@ function getSelect(& $paramHash) {
 	
 	// clear button
 	if ($showClear) {
-		$rwInput.="<a href=\"Javascript:clearControl(".fixQuot($int_name).")\" id=\"clear_".$int_name."\"><img src=\"lib/del.png\" width=\"16\" height=\"17\" border=\"0\" style=\"vertical-align:middle\"></a></nobr>";
+		$rwInput.="<a href=\"Javascript:clearControl(".fixQuot($int_name).")\" id=\"clear_".$int_name."\"><img src=\"lib/del.png\" width=\"16\" height=\"17\" border=\"0\"".getTooltip("clear_field")." style=\"vertical-align:middle\"></a></nobr>";
 	}
 	
 	$rwInput.=$paramHash["strPost"]??"";
@@ -1148,12 +1152,8 @@ function getStructure(& $paramHash) {
 		$commonParams.=" onMousemove=\"alignOverlay(event,".($paramHash["posFlags"]??0).")\"";
 	}
 	
-	if ($useSvg) {
-		$retval="<object data=\"lib/1x1.svg\"".$commonParams."></object>"; // <param name=\"src\" value=\"lib/1x1.svg\">
-	}
-	else {
-		$retval="<img src=\"lib/1x1.gif\"".$commonParams.">";
-	}
+	// SVG as <img> too: an <object> takes the mouse events itself, which made the mouseover overlay flicker
+	$retval="<img src=\"lib/".($useSvg?"1x1.svg":"1x1.gif")."\"".$commonParams.">";
 	
 	$retval.=getHidden($paramHash);
 	
@@ -1330,6 +1330,10 @@ controlData[".fixStr($int_name)."]=".json_encode(array("data" => $static_data, )
 	}
 	
 	$showClear=(($paramHash["allowAuto"]??false) || ($paramHash["allowNone"]??false)) && ($paramHash["clearbutton"]??false);
+	// modern skins: a single select already offers its first entry ("any"/"none"), the clear button only repeats it
+	if ($showClear && empty($paramHash["multiMode"]) && function_exists("oeThemeIsClassic") && !oeThemeIsClassic()) {
+		$showClear=false;
+	}
 	if ($showClear) {
 		$onChange.="updateClear(".fixQuot($int_name).");";
 	}
@@ -1363,7 +1367,7 @@ controlData[".fixStr($int_name)."]=".json_encode(array("data" => $static_data, )
 	
 	// clear button
 	if ($showClear) {
-		$rwInput.="<a href=\"Javascript:clearControl(".fixQuot($int_name).")\" id=\"clear_".$int_name."\"><img src=\"lib/del.png\" width=\"16\" height=\"17\" border=\"0\" style=\"vertical-align:middle\"></a></nobr>";
+		$rwInput.="<a href=\"Javascript:clearControl(".fixQuot($int_name).")\" id=\"clear_".$int_name."\"><img src=\"lib/del.png\" width=\"16\" height=\"17\" border=\"0\"".getTooltip("clear_field")." style=\"vertical-align:middle\"></a></nobr>";
 	}
 	$rwInput.=$paramHash["strPost"]??"";
 	

@@ -1,0 +1,496 @@
+/* open enventory theme in the style of VectorMol 2 (Octet design tokens).
+   Appended to style.css.php for every page; it only restyles, the markup stays as it is.
+   Screen only: printed lab journals keep the old print styles. */
+
+@font-face { font-family: "Instrument Sans"; font-weight: 400; font-display: swap; src: url(lib/theme/fonts/instrument-sans-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Instrument Sans"; font-weight: 500; font-display: swap; src: url(lib/theme/fonts/instrument-sans-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Instrument Sans"; font-weight: 600 700; font-display: swap; src: url(lib/theme/fonts/instrument-sans-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url(lib/theme/fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500 700; font-display: swap; src: url(lib/theme/fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2"); }
+
+/* Colours come from the skin (lib/theme/themes.php), which is emitted before this file. */
+:root {
+  --font-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Consolas, monospace;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media screen {
+
+/* ---------- Base ---------- */
+html, body { background: var(--surface) !important; }
+body {
+  color: var(--ink);
+  font: 13px/1.45 var(--font-sans);
+  padding: 8px 12px;
+  -webkit-font-smoothing: antialiased;
+}
+p { font-size: 13px; }
+a { color: var(--link); }
+a:hover { color: var(--brand-hover); }
+::selection { background: var(--selection); }
+thead { font-weight: 600; }
+.very_small { font-size: 11px; }
+.bigger { font-size: 17px; }
+.formTitle { font-size: 22px; line-height: 1.25; font-weight: 600; letter-spacing: -0.015em; }
+.lj_code, .text_ansatzzettel { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.barcodeBig { font-size: 20px; font-family: var(--font-mono); }
+td.numeric { font-variant-numeric: tabular-nums; }
+
+/* ---------- Form controls ---------- */
+input, select, textarea, button { font-family: var(--font-sans); font-size: 13px; color: var(--ink); }
+input[type="text"], input[type="password"], input[type="search"], input[type="number"], input[type="email"],
+input[type="date"], input:not([type]), select, textarea {
+  box-sizing: border-box;
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  transition: border-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+textarea { min-height: 56px; line-height: 1.45; }
+select { padding-right: 4px; }
+input:hover, select:hover, textarea:hover { border-color: var(--outline); }
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--select-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--select-blue) 22%, transparent);
+}
+input[readonly], input:disabled, select:disabled, textarea:disabled { background: var(--surface-sunken); color: var(--ink-muted); }
+input[type="checkbox"], input[type="radio"] { width: 15px; height: 15px; accent-color: var(--brand); vertical-align: middle; }
+
+/* The old "transparent" editors (class trans, inputs in sub-item tables) relied on the black cell borders,
+   which the theme removes; they get a normal, quiet field look instead. */
+input.trans, select.trans, textarea.trans, table.subitemlist input, table.subitemlist textarea, table.subitemlist select {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  min-height: 24px;
+  padding: 1px 6px;
+  box-sizing: border-box;
+  max-width: 100%; /* size="40" is wider in Firefox than the column */
+}
+/* the forms write "&nbsp;<input ...>": when the field did not fit, Firefox put the space on a line of its own
+   and every row became half a line higher */
+td:has(> input.trans), td:has(> select.trans) { white-space: nowrap; }
+td:has(> input.trans) > input.trans { max-width: calc(100% - 6px); }
+input.trans:hover, select.trans:hover, textarea.trans:hover,
+table.subitemlist input:hover, table.subitemlist textarea:hover { border-color: var(--outline); }
+input.trans:focus, select.trans:focus, textarea.trans:focus,
+table.subitemlist input:focus, table.subitemlist textarea:focus { border-color: var(--select-blue); }
+input[type="checkbox"].trans, input[type="radio"].trans, table.subitemlist input[type="checkbox"], table.subitemlist input[type="radio"] { min-height: 0; padding: 0; }
+
+/* ---------- Buttons ---------- */
+input[type="submit"], input[type="button"], input[type="reset"], button {
+  min-height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+input[type="submit"] { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+input[type="submit"]:hover { background: var(--brand-hover); border-color: var(--brand-hover); }
+input[type="button"]:hover, input[type="reset"]:hover, button:hover { background: var(--surface-sunken); }
+input[type="button"].oe-primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); min-width: 96px; }
+input[type="button"].oe-primary:hover { background: var(--brand-hover); border-color: var(--brand-hover); }
+
+/* Question before leaving an entry with unsaved changes (lib/edit.js askUnsavedChanges) */
+dialog.oe-confirm {
+  width: min(440px, calc(100vw - 32px)); padding: 20px 22px 16px;
+  border: 1px solid var(--hairline); border-radius: var(--radius-lg);
+  background: var(--surface-raised); color: var(--ink); box-shadow: var(--shadow-float);
+  font: 13px/1.5 var(--font-sans);
+}
+dialog.oe-confirm::backdrop { background: var(--backdrop, rgba(15, 23, 42, 0.16)); }
+dialog.oe-confirm p { margin: 0 0 16px; font-size: 14px; }
+dialog.oe-confirm .oe-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+dialog.oe-confirm button.oe-primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+dialog.oe-confirm button.oe-primary:hover { background: var(--brand-hover); }
+
+/* Structure editor window (editWin.php): the editor fills the window, one slim row below it:
+   copy / paste / open molfile, licence, then (line arrows,) cancel and OK at the right */
+body.oe-editwin { margin: 0; padding: 10px 12px; height: 100vh; box-sizing: border-box; overflow: hidden; }
+body.oe-editwin > div { display: flex; flex-direction: column; height: 100%; }
+body.oe-editwin iframe#JME {
+  flex: 1 1 auto; min-height: 200px; width: 100% !important; height: auto !important;
+  box-sizing: border-box; border: 1px solid var(--hairline); border-radius: var(--radius-md); background: #fff;
+}
+body.oe-editwin > div > table.noborder { flex: none; width: 100%; margin-top: 6px; border-collapse: collapse; }
+body.oe-editwin > div > table.noborder td { padding: 0 6px 0 0; vertical-align: middle; white-space: nowrap; }
+body.oe-editwin > div > form { flex: none; margin: 0; }
+body.oe-editwin td[style*="background-color:white"] { background: transparent !important; color: var(--ink-faint) !important; padding-left: 6px !important; }
+body.oe-editwin .very_small, body.oe-editwin .very_small a { color: var(--ink-faint); font-size: 11px; }
+body.oe-editwin td.oe-editwin-nav { padding-right: 12px; }
+body.oe-editwin td.oe-editwin-nav a { margin: 0 2px; }
+body.oe-editwin td.oe-editwin-btn { padding: 0 0 0 6px; }
+body.oe-editwin td.oe-editwin-btn input[type="button"] { min-width: 96px; margin: 0; }
+input[type="submit"]:focus-visible, input[type="button"]:focus-visible, button:focus-visible { outline: 2px solid var(--select-blue); outline-offset: 1px; }
+
+/* Icon buttons (a.imgButton, a.imgButtonSm, a.imgButtonVsm, a.button_very_small): flat, light, rounded */
+a.imgButton:link, a.imgButton:visited,
+a.imgButtonSm:link, a.imgButtonSm:visited,
+a.imgButtonVsm:link, a.imgButtonVsm:visited,
+a.button_very_small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  margin: 2px;
+  padding: 3px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+a.imgButton:link, a.imgButton:visited { height: auto; min-height: 30px; }
+a.imgButtonSm:link, a.imgButtonSm:visited { min-height: 28px; padding: 2px 6px; float: none; clear: none; }
+a.imgButtonVsm:link, a.imgButtonVsm:visited { min-height: 18px; padding: 1px 4px; font-size: 10px; }
+a.imgButton:hover, a.imgButtonSm:hover, a.imgButtonVsm:hover, a.button_very_small:hover {
+  border: 1px solid var(--outline);
+  padding: 3px 8px;
+  margin: 2px;
+  background: var(--surface-sunken);
+}
+a.imgButtonSm:hover { padding: 2px 6px; }
+a.imgButtonVsm:hover { padding: 1px 4px; }
+a.imgButton:focus-visible, a.imgButtonSm:focus-visible, a.imgButtonVsm:focus-visible { outline: 2px solid var(--select-blue); outline-offset: 1px; }
+a.buttonActive { border: 1px solid var(--select-blue) !important; padding: 3px 8px !important; background: var(--brand-mist) !important; }
+a.imgButtonSm img, img.imgButtonSm { height: 20px; }
+img.imgButtonSm { border: 1px solid var(--hairline); border-radius: var(--radius-sm); padding: 3px; background: var(--surface-raised); }
+
+/* ---------- Tables ---------- */
+table.listtable, table.exttable, table.subitemlist, table.chemlist, table.formAlignH, table.diagram_table {
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--canvas);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+table.listtable > * > tr > td, table.exttable > * > tr > td, table.chemlist > * > tr > td,
+table.subitemlist > * > tr > td, table.formAlignH > * > tr > td, table.diagram_table td {
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+}
+table.listtable > * > tr > td { padding: 4px 8px; }
+table.listtable > * > tr:last-child > td, table.subitemlist > * > tr:last-child > td { border-bottom: 0; }
+table.listtable > thead > tr > td, table.exttable > thead > tr > td, table.subitemlist > thead > tr > td {
+  padding: 7px 8px;
+  border-top: 0;
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+table.listtable > thead a, table.subitemlist > thead a { color: var(--ink-muted); text-decoration: none; }
+table.listtable > thead a:hover { color: var(--ink); }
+table.listtable > tbody > tr:hover > td { background: var(--row-hover); }
+table.subitemlist { margin: 4px 0; }
+table.subitemlist > * > tr > td { padding: 4px 6px; }
+table.subitemlist td.firstCol { border-left: 0; }
+td.separatorLine { background: var(--surface-sunken); color: var(--ink-muted); font-size: 12px; }
+tr.block_head > td { border-bottom: 1px solid var(--hairline) !important; }
+table.formAlign > * > tr > td { padding: 4px 8px; }
+td.formAlignName { color: var(--ink-muted); }
+
+/* ---------- Fieldsets ---------- */
+fieldset {
+  margin: 6px 0;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+legend { padding: 0 6px; color: var(--ink-muted); font-size: 12px; font-weight: 600; }
+
+/* ---------- Popovers and menus ---------- */
+.overlayMenu, #printMenu, #exportMenu, #pdfMenu, #listOptions, .list_options, #overlay {
+  background: var(--surface-raised) !important;
+  border: 1px solid var(--hairline) !important;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+}
+#printMenu, #exportMenu, #pdfMenu, #listOptions { padding: 10px 12px; }
+#perPageOverlay, #showColumnOverlay {
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+  padding: 6px;
+}
+#perPageOverlay a, #showColumnOverlay a { display: block; padding: 4px 10px; border-radius: var(--radius-sm); color: var(--ink); font-weight: 500; }
+#perPageOverlay a:hover, #showColumnOverlay a:hover { background: var(--surface-sunken); }
+
+/* ---------- Tabs (were image tabs) ---------- */
+a.tab_light, a.tab_ext, a.tab_selected,
+a.tab_light:hover, a.tab_ext:hover {
+  background: none;
+  height: auto;
+  margin: 0 4px 6px 0;
+  padding: 0;
+  border-radius: var(--radius-pill, 9999px);
+}
+a.tab_light span, a.tab_ext span, a.tab_selected span,
+a.tab_light:hover span, a.tab_ext:hover span {
+  background: none;
+  padding: 2px 11px;
+  border: 1px solid var(--hairline);
+  border-radius: 9999px;
+  color: var(--ink-muted);
+  font-weight: 500;
+  line-height: 18px;
+}
+a.tab_light:hover span, a.tab_ext:hover span { background: var(--surface-sunken); color: var(--ink); }
+a.tab_ext span { border-style: dashed; }
+a.tab_selected span { border-color: var(--select-blue); background: var(--brand-mist); color: var(--ink); font-weight: 600; }
+
+/* ---------- Page header with tabs and buttons (list.php, edit.php: #browsenav) ---------- */
+#browsenav {
+  background-image: none !important;
+  background-color: var(--surface) !important;
+  border-bottom: 1px solid var(--hairline);
+}
+#tab_bar { bottom: 4px !important; }
+#tab_bar a.tab_light, #tab_bar a.tab_ext, #tab_bar a.tab_selected { margin-bottom: 0; }
+/* Status line ("saved", errors): a small chip at the right end of the tab row, hidden while empty */
+#browsenav #feedback_message:empty { display: none; }
+#browsenav #feedback_message {
+  position: absolute; right: 12px; bottom: 6px; z-index: 5;
+  max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 2px 10px; border-radius: 9999px;
+  background: var(--brand-mist); color: var(--ink); font-size: 12px; line-height: 18px;
+}
+select[multiple] option:checked, select[size] option:checked {
+  background: var(--brand-mist) linear-gradient(var(--brand-mist), var(--brand-mist));
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* ---------- Login page (showLogin: #bg, #header, #wrapper exist only there) ---------- */
+#bg, #header { display: none !important; }
+html:has(#wrapper), body:has(#wrapper) { background-image: none !important; }
+body:has(#wrapper) { padding: 0; }
+#wrapper {
+  position: relative !important;
+  margin: 10vh auto 32px !important;
+  width: min(520px, calc(100% - 32px)) !important;
+  height: auto !important;
+  box-sizing: border-box;
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+}
+#wrapper > tbody > tr > td { padding: 28px 32px 24px; text-align: left; }
+#wrapper > tbody > tr > td::before {
+  content: ""; display: block; height: 34px; margin-bottom: 22px;
+  background: url(lib/open_env_logo.png) left center / contain no-repeat;
+  filter: var(--icon-filter, none);
+}
+#login td { border: 0; padding: 4px 8px 4px 0; }
+#login input[type="text"], #login input[type="password"], #login select { width: 240px; }
+#login input[type="submit"] { min-width: 120px; margin: 10px 8px 0 0; }
+#wrapper p, #wrapper .very_small, #wrapper small { color: var(--ink-faint); font-size: 11px; line-height: 1.5; }
+
+/* ---------- Top bar (topnav.php) ---------- */
+body.oe-topnav { margin: 0; padding: 0; overflow: hidden; background: var(--surface-raised) !important; }
+.oe-bar {
+  display: flex; align-items: center; gap: 2px;
+  height: 44px; box-sizing: border-box; padding: 0 10px;
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+.oe-nav, .oe-nav:link, .oe-nav:visited {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 32px; padding: 0 10px; border-radius: var(--radius-sm);
+  color: var(--ink); font-weight: 500; text-decoration: none;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+.oe-nav:hover, .oe-nav:focus-visible { background: var(--surface-sunken); color: var(--brand); outline: none; }
+.oe-nav .oe-icon { flex: none; color: var(--ink-muted); }
+.oe-nav:hover .oe-icon { color: inherit; }
+.oe-selection { color: var(--ink-muted); font-weight: 400; }
+.oe-fill { flex: 1; }
+.oe-user { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; margin-right: 6px;
+  border-radius: 9999px; background: var(--surface-sunken); color: var(--ink); cursor: default; }
+.oe-user .oe-icon { color: var(--ink-muted); }
+.oe-user b { font-weight: 600; }
+.oe-user .oe-db { color: var(--ink-faint); font-family: var(--font-mono); font-size: 12px; }
+.oe-user .oe-db::before { content: "@"; }
+.oe-theme-select select { min-height: 28px; height: 28px; padding: 0 6px; margin-right: 4px; color: var(--ink-muted); }
+.oe-logout:hover, .oe-logout:focus-visible { color: var(--error); }
+.oe-logout span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } /* icon only, text for screen readers */
+.oe-logout { padding: 0 8px; }
+@media (max-width: 980px) { .oe-nav span { display: none; } .oe-nav { padding: 0 8px; } }
+
+/* ---------- Icons ---------- */
+/* The line icons are drawn for light backgrounds; dark skins invert them. */
+img[src*="lib/theme/icons/"] { filter: var(--icon-filter, none); }
+
+/* ---------- Lab journal entry head (lib_edit_reaction.php #reaction_table, columns 40/30/30 %):
+   shown values (title etc.) stay on one line as long as there is room, taking space from the mostly empty right column
+   (barcode on screen, witness field in print only); only longer texts wrap. The input fields are not touched. ---------- */
+#reaction_table { table-layout: fixed; } /* the columns keep their 40/30/30 %, so nothing moves when paging */
+#reaction_table tr.block_head > td { overflow: visible; }
+#reaction_table tr.block_head span.trans[id^="value_"] {
+  display: inline-block;
+  width: max-content;
+  max-width: calc(100% + 26vw); /* the cell plus roughly the right column */
+  white-space: normal;
+}
+
+/* ---------- Reaction scheme in the lab journal entry: as wide as the tables below, same height, equation centred ---------- */
+img.reaction_eqn {
+  display: block;
+  width: 100% !important;
+  object-fit: contain;
+  object-position: center;
+  box-sizing: border-box;
+  background: var(--structure-ground, var(--canvas)); /* white where CSS inverts the images (System skin, dark) */
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+}
+/* Structure images: the dark skin gets them redrawn in dark colours by getGif.php; "System" in dark mode inverts them here */
+img[src*="getGif.php"] { filter: var(--structure-filter, none); }
+/* GHS pictograms keep their white ground (required) also on dark skins */
+img[src*="GHS-pictogram"] { background: #fff; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+
+img.reaction_eqn_overlay { display: block; object-fit: contain; object-position: center; background: var(--structure-ground, var(--canvas)); box-sizing: border-box; }
+
+/* ---------- Structure preview (mouseover overlay): its small button row ---------- */
+.structureButtons { display: flex; gap: 4px; padding: 4px; }
+/* as a tab on top of the preview box, so it never covers the structure */
+#overlay > .structureButtons {
+  top: auto; bottom: 100%; left: -1px;
+  margin-bottom: -1px;
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline); border-bottom: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  box-shadow: 0 -2px 8px rgba(15, 23, 42, 0.06);
+}
+.structureButtons nobr { display: flex; gap: 4px; align-items: center; }
+.structureButtons a {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-width: 26px; height: 24px; padding: 0 6px; box-sizing: border-box;
+  border: 1px solid var(--hairline); border-radius: var(--radius-sm);
+  background: var(--surface-raised); color: var(--ink-muted); text-decoration: none;
+  font: 600 11px/1 var(--font-sans); letter-spacing: 0.02em;
+}
+.structureButtons a:hover { border-color: var(--outline); background: var(--surface-sunken); color: var(--ink); }
+.structureButtons a img { width: 16px; height: 16px; }
+/* GIF / SVG / MOL downloads: text instead of three look-alike file icons */
+.structureButtons a.oe-dl img { display: none; }
+.structureButtons a.oe-dl .oe-dl-label { display: inline !important; }
+.structureButtons a.oe-dl::before {
+  content: ""; width: 12px; height: 12px; flex: none;
+  background: url(lib/theme/icons/export_sm.svg) center / contain no-repeat;
+  filter: var(--icon-filter, none);
+}
+
+/* ---------- Procedure editor (wyzz.js): one bar, shown only while the editor has the focus or the mouse,
+   floating above the field so nothing moves; the editor as wide as the page ---------- */
+.wyzz_wrap { position: relative; margin-top: 4px; }
+.wyzz_wrap > .wyzz_bars {
+  display: none; position: absolute; left: 0; bottom: 100%; z-index: 6;
+  flex-wrap: wrap; align-items: center; gap: 0;
+  padding: 3px 4px; margin-bottom: -1px;
+  background: var(--surface-raised); border: 1px solid var(--hairline);
+  border-radius: var(--radius-md) var(--radius-md) 0 0; box-shadow: 0 -2px 8px rgba(15, 23, 42, 0.06);
+}
+.wyzz_wrap:focus-within > .wyzz_bars, .wyzz_wrap:hover > .wyzz_bars { display: flex; }
+.wyzz_bars > table.toolbar { width: auto !important; height: auto; border: 0; background: none; display: inline-table; }
+.wyzz_bars > table.toolbar td { padding: 0; border: 0; width: auto !important; }
+.wyzz_bars > table.toolbar td.separator { width: 1px !important; padding: 0; border-left: 1px solid var(--hairline); height: 18px; }
+.wyzz_bars > table.toolbar td.separator { font-size: 0; margin: 0 4px; }
+.wyzz_bars img.button, .wyzz_bars img.buttonOver {
+  width: 20px; height: 20px; padding: 3px; margin: 0 1px; box-sizing: content-box;
+  border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer;
+}
+.wyzz_bars img.buttonOver { background: var(--surface-sunken); border-color: var(--hairline); }
+.wyzz_wrap > table { width: 100% !important; border: 1px solid var(--hairline) !important; border-radius: var(--radius-md); background: var(--canvas); }
+.wyzz_wrap > table td { padding: 0; border: 0; }
+.wyzz_wrap iframe { width: 100% !important; display: block; background: #fff; border-radius: var(--radius-md); }
+.wyzz_wrap:focus-within > table { border-color: var(--select-blue) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--select-blue) 22%, transparent); }
+.colorpicker, .colorbackpicker, .fontpicker, .headerpicker, .helpbox, .specialpicker, .tablepicker {
+  background: var(--surface-raised) !important; border: 1px solid var(--hairline) !important;
+  border-radius: var(--radius-md); box-shadow: var(--shadow-float); padding: 8px !important; z-index: 7;
+}
+.fontpicker a, .headerpicker a, .specialpicker a { background: none !important; color: var(--ink) !important; }
+
+/* reaction conditions placed "at the bottom" get a cell before the procedure even when they are all hidden:
+   an empty 17 px cell that pushed the procedure editor out of line with the observation editor */
+#block_realization td[rowspan="2"]:not(:has(input:not([type="hidden"]), select, textarea)) { display: none; }
+
+/* ---------- Result lists (list.php): denser rows ---------- */
+/* the action buttons of a row (containers, offers, reactions, view, delete) were one per line: now side by side */
+/* long unbreakable words (IUPAC names, H/P phrase lists) forced the table wider than the page; break them only if needed */
+table.listtable > tbody > tr > td { overflow-wrap: anywhere; }
+table.listtable > tbody > tr > td > table.noborder:has(a.imgButtonSm) { display: inline-table; margin: 1px 2px 1px 0; vertical-align: middle; }
+table.listtable a.imgButtonSm:link, table.listtable a.imgButtonSm:visited, table.listtable a.imgButtonSm:hover { min-height: 24px; padding: 1px 5px; margin: 1px; }
+table.listtable a.imgButtonSm img { height: 16px; width: auto; }
+/* structures in lists: scalable SVG, a bit smaller than the stored 158 x 138 px */
+table.listtable img[src*="getGif.php"] { max-height: 96px; width: auto; height: auto; }
+
+/* ---------- Edit forms (molecule, container ...): tighter rows ---------- */
+table.formAlign > * > tr > td, table.formAlignH > * > tr > td { padding: 2px 8px; }
+table.formAlign label, table.formAlignH label { line-height: 1.3; }
+table.formAlign input[type="button"], table.formAlignH input[type="button"],
+table.formAlign input[type="submit"], table.formAlignH input[type="submit"] { min-height: 24px; padding: 0 10px; }
+
+/* ---------- Sub-item tables while editing (reactants, reagents, products ...): denser rows ---------- */
+table.subitemlist > * > tr > td { padding: 2px 4px; }
+table.subitemlist input.trans, table.subitemlist input[type="text"], table.subitemlist select { min-height: 24px; padding: 1px 6px; margin: 1px 0; }
+table.subitemlist a.imgButtonSm:link, table.subitemlist a.imgButtonSm:visited { min-height: 24px; padding: 1px 4px; margin: 1px; }
+table.subitemlist a.imgButtonSm:hover { padding: 1px 4px; margin: 1px; }
+table.subitemlist a.imgButtonSm img { height: 18px; width: auto; }
+/* "+ Edukt", "+ Reagenz" ...: a small text button in a slim row instead of a full button line */
+tbody[id^="add_button_"] > tr > td { padding: 1px 4px 3px !important; border-bottom: 0; }
+tbody[id^="add_button_"] table.noborder td { padding: 0; }
+a[id$="_add_line"].imgButtonSm:link, a[id$="_add_line"].imgButtonSm:visited, a[id$="_add_line"].imgButtonSm:hover {
+  min-height: 20px; height: 20px; padding: 0 6px 0 3px; margin: 0; gap: 2px;
+  border: 1px solid transparent; background: transparent;
+  color: var(--ink-muted); font-size: 11px; font-weight: 500;
+}
+a[id$="_add_line"].imgButtonSm:hover { border-color: var(--hairline); background: var(--surface-sunken); color: var(--ink); }
+a[id$="_add_line"].imgButtonSm img { height: 14px; width: 14px; }
+
+/* name cell: name, (empty) container line and the three buttons were three lines; now one flowing line */
+table.subitemlist td:has(> a.button_very_small) > br { display: none; }
+table.subitemlist a.button_very_small {
+  min-height: 22px; padding: 1px 3px; margin: 0 0 0 3px; vertical-align: middle;
+  border-color: transparent; background: transparent;
+}
+table.subitemlist a.button_very_small:hover { padding: 1px 3px; margin: 0 0 0 3px; border-color: var(--hairline); background: var(--surface-sunken); }
+table.subitemlist a.button_very_small img { width: 16px; height: 16px; }
+table.subitemlist input + br + input { margin-top: 2px; } /* formula over CAS no. */
+/* structure thumbnails: scalable SVG, a little larger so they can be recognised */
+table.subitemlist img[id$="_molfile_blob_img"] { width: 52px !important; height: 44px !important; object-fit: contain; }
+
+/* ---------- Misc ---------- */
+.oe-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.structureOverlay { border: 1px solid var(--hairline); border-radius: var(--radius-sm); }
+.diff em, .diff em * { background-color: var(--brand-mist); }
+img { vertical-align: middle; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+} /* @media screen */

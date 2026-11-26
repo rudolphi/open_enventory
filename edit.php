@@ -838,7 +838,7 @@ if ($editMode && count($res)==0) { // keine Ergebnisse
 	echo s("no_results").
 script."
 activateEditView();
-showMessage(".fixStr(s("no_results")).");
+".(oeThemeIsClassic()?"showMessage(".fixStr(s("no_results")).");":"")." // modern skins: shown once, in the page
 "._script;
 
 	// spell checking

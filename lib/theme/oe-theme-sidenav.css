@@ -1,0 +1,62 @@
+/* Side navigation (sidenav.php, loaded with style=sidenav): a light panel instead of the blue background images. */
+@media screen {
+html, body {
+  background: var(--surface-raised) !important;
+  background-image: none !important;
+}
+body {
+  color: var(--ink);
+  font: 13px/1.45 var(--font-sans);
+  font-weight: 400;
+  padding: 0;
+  border-right: 1px solid var(--hairline);
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+#bg_down, #bg_layer { background-image: none !important; }
+#uni_logo { top: 10px; left: 18px; right: 18px; }
+#uni_logo img { filter: var(--icon-filter, none); display: block; width: auto; max-width: 100%; height: 30px; object-fit: contain; object-position: left center; }
+#sideDiv { top: 56px; left: 0; right: 0; padding: 0 10px 0 12px; box-sizing: border-box; }
+fieldset { padding: 6px 8px 8px; margin: 4px 0; }
+#sideDiv table { max-width: 100%; }
+
+label, legend { color: var(--ink-muted); font-family: var(--font-sans); font-size: 12px; font-weight: 600; }
+label.bg { color: var(--ink); background: none; font-size: 13px; font-weight: 500; }
+.condition { color: var(--ink-muted); background: none; }
+input, select { font-size: 13px; }
+p { padding-left: 0; }
+
+/* Menu links: a list of rows, the separator image hidden */
+a.text, div.text {
+  display: block;
+  width: auto;
+  left: 0;
+  margin: 1px 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-weight: 500;
+  line-height: 18px;
+  text-align: left;
+  transition: background-color 120ms ease-out;
+}
+a.text:hover { background: var(--surface-sunken); color: var(--ink); }
+a.text div.active, a.text div.inactive, a.text:hover div.active, a.text:hover div.inactive { display: none; }
+div.text { padding: 0; height: 1px; margin: 8px 0; background: var(--hairline); }
+div.text img { display: none; }
+
+#support_project { margin: 16px 0 8px; font-size: 12px; color: var(--ink-faint); }
+/* Sciformation ELN logo: served without its old gradient (lib/theme/sciformation_eln.png) */
+#support_project > a:first-child { display: inline-block; padding: 0 6px; }
+#support_project > a:first-child img { display: block; filter: var(--icon-filter, none); }
+#support_project a.text { color: var(--ink-faint); font-weight: 400; padding: 4px 10px; }
+#collapse, #expand { right: 8px; bottom: 8px; }
+/* collapsed side panel (35 px, lib/sidenav.js switchSideframe): a hatched strip covers the cut-off content */
+#bg_layer {
+  z-index: 20;
+  background-color: var(--surface-sunken) !important;
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--hairline) 6px 7px) !important;
+  border-right: 1px solid var(--hairline);
+}
+#expand { z-index: 21; right: 3px; }
+}

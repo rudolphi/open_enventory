@@ -1,0 +1,19 @@
+# Start:  docker compose up -d --build     then open http://localhost:8080 and log in as root
+# Stop:   docker compose down               (the database stays in the oe-db volume)
+services:
+  open-enventory:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    ports:
+      - "127.0.0.1:8080:80"   # only reachable from this computer
+    environment:
+      OE_ROOT_PASSWORD: ${OE_ROOT_PASSWORD:?set OE_ROOT_PASSWORD in .env}
+    volumes:
+      - oe-db:/var/lib/mysql
+      # Development: the code folder is mounted, so edits show up without rebuilding.
+      - ./open_enventory_2026-10-29:/var/www/html
+    restart: unless-stopped
+
+volumes:
+  oe-db:

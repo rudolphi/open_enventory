@@ -72,7 +72,7 @@ $trans_texts=array(
 	"get_literature","literature_citation",
 	"own_database",
 	"edit_structure","save_gif","save_svg","save_molfile","copy_structure","search_as_product","search_as_educt", 
-	"save_changes","discard_changes",
+	"save_changes","discard_changes","cancel","unsaved_changes_question",
 	"collapse","expand","prev_image","next_image",
 	"get_analytical_data_raw_blob",
 	"please_wait",

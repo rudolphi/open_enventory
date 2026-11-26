@@ -116,7 +116,7 @@ function showInput($paramHash) {
 		$retval.="<label for=\"".$int_name."_repeat\"".$allowLockText.">".s("repeat")."&nbsp;<input type=\"password\" id=".fixStr($int_name."_repeat")." name=".fixStr($int_name."_repeat").$allowLockText.$classText.$noAutoCompText."></label>\n";
 	}
 	if ($clearbutton) {
-		$retval.="<a href=\"Javascript:clearControl(&quot;".$int_name."&quot;)\"><img src=\"lib/del.png\" width=\"16\" height=\"17\" border=\"0\" style=\"vertical-align:middle\"></a>";
+		$retval.="<a href=\"Javascript:clearControl(&quot;".$int_name."&quot;)\"><img src=\"lib/del.png\" width=\"16\" height=\"17\" border=\"0\"".getTooltip("clear_field")." style=\"vertical-align:middle\"></a>";
 	}
 	return $retval;
 }

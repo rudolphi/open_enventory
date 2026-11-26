@@ -73,6 +73,7 @@ define("rxn_gif_x",800); // Mindest-Breite GIF in pix
 define("rxn_gif_y",180); // Mindest-Höhe GIF in pix
 define("bond_scale",0.75); // Skalierungsfaktor Bindungslängen
 define("font_scale",0.75); // Skalierungsfaktor Schriftgröße
+define("atom_font_scale",1.0); // Skalierungsfaktor Atomsymbole (bisher wie font_scale 0.75)
 define("struc_margin",8); // px
 /* define("rxn_small_gif_x",400); // Breite GIF in pix
 define("rxn_small_gif_y",200); // Höhe GIF in pix */
@@ -146,7 +147,7 @@ define("compressFormat","tgz"); // zip makes probs on 64 bit systems
 define("messageCheckInterval",6e6); // 10 min
 define("messageReadTime",5000); // 5s
 
-define("allowSvg",false);
+define("allowSvg",true); // vector structure images (SVG) instead of GIF
 
 define("stdSMILES","CCCCCCCCCCCCCC"); // Tetradecane
 define("stdmg",40); // 40 mg

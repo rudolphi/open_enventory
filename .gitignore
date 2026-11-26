@@ -1,0 +1,7 @@
+# secrets and local runtime
+.env
+*.zip
+# version control leftovers of the upstream archive
+**/.svn/
+# build tools
+tools/**/node_modules/

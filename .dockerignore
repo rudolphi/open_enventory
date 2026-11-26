@@ -1,0 +1,5 @@
+*.zip
+**/.svn
+.env
+README.txt
+install_open_enventory.sh
