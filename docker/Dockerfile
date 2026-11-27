@@ -21,7 +21,7 @@ COPY docker/mariadb.cnf /etc/mysql/mariadb.conf.d/99-open-enventory.cnf
 COPY docker/entrypoint.sh /usr/local/bin/oe-entrypoint
 RUN chmod 755 /usr/local/bin/oe-entrypoint
 
-COPY open_enventory_2026-10-29/ /var/www/html/
+COPY open_enventory_2026-11-27/ /var/www/html/
 
 EXPOSE 80
 VOLUME ["/var/lib/mysql"]

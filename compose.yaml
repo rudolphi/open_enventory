@@ -11,10 +11,11 @@ services:
       - "${OE_PORT:-127.0.0.1:8080}:80"
     environment:
       OE_ROOT_PASSWORD: ${OE_ROOT_PASSWORD:?set OE_ROOT_PASSWORD in .env}
+      OE_LAN_CIDR: ${OE_LAN_CIDR:-}
     volumes:
       - oe-db:/var/lib/mysql
       # The code folder is mounted: edits and "git pull" show up without rebuilding the image.
-      - ./open_enventory_2026-10-29:/var/www/html
+      - ./open_enventory_2026-11-27:/var/www/html
       # Maintenance scripts (tools/regenerate_reaction_images.php), read-only.
       - ./tools:/var/www/tools:ro
     restart: unless-stopped

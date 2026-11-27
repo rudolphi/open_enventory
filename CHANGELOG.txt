@@ -1,3 +1,19 @@
+open enventory - Changelog
+
+2026-11-27 (modernisierte GitLab-Version):
+- Linux: install-docker-linux.sh baut open enventory aus dem lokalen Projektordner.
+  Apache, PHP und MariaDB kommen aus den Ubuntu-Paketquellen im Container.
+  Der alte ZIP-Installer entfällt.
+- Windows: portables Setup mit Apache, PHP und MariaDB.
+- Datenmanagement: Altinstallationen importieren, Sicherungen exportieren und
+  ausgewählte Einträge nach Vorschau und Sicherung löschen. Beispieldaten verfügbar.
+- Modernisierte Oberfläche mit mehreren Skins und VectorMol 2 als Standardeditor.
+- Paralleler Feinvergleich bei großen Substruktursuchen und PHP mit JIT.
+- Korrekturen in Strukturvorschau, Bestellsystem, Barcode-Terminal und Tab-Navigation.
+
+Historische Versionsnotizen des Originalprojekts
+------------------------------------------------
+
 2026-10-29:
 - fixed an XSS security flaw in getBarcodePage.php, reported by SK
 

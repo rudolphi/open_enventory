@@ -17,7 +17,7 @@ $ProgressPreference = "SilentlyContinue" # Invoke-WebRequest is very slow with t
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$AppSrc = Join-Path $Root "open_enventory_2026-10-29"
+$AppSrc = Join-Path $Root "open_enventory_2026-11-27"
 $Cache = Join-Path $PSScriptRoot "cache"
 $Stage = Join-Path $PSScriptRoot "stage"
 $Dist = Join-Path $Root "dist"

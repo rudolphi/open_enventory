@@ -4,6 +4,19 @@ set -e
 
 : "${OE_ROOT_PASSWORD:?Set OE_ROOT_PASSWORD (see .env)}"
 
+if [ -n "${OE_LAN_CIDR:-}" ]; then
+    case "$OE_LAN_CIDR" in
+        *[!0-9./]*|*/0*|*/*/*) echo "Invalid OE_LAN_CIDR" >&2; exit 1 ;;
+        */*) ;;
+        *) echo "OE_LAN_CIDR requires an IPv4 subnet in CIDR notation" >&2; exit 1 ;;
+    esac
+    cat > /etc/apache2/conf-enabled/open-enventory-lan.conf <<EOF
+<Location "/">
+    Require ip 127.0.0.1 ::1 $OE_LAN_CIDR
+</Location>
+EOF
+fi
+
 mkdir -p /run/mysqld
 chown mysql:mysql /run/mysqld /var/lib/mysql
 

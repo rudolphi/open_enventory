@@ -1,12 +1,12 @@
 // Builds open enventory's line icons from Lucide (ISC): one SVG per old icon, same pixel size as the old PNG/GIF.
 // Usage (in tools/icons):  npm install   then   node build-icons.mjs
-// Output: ../../open_enventory_2026-10-29/lib/theme/icons/<old name>.svg  (served instead of lib/<old name>.png by lib_theme.php)
+// Output: ../../open_enventory_2026-11-27/lib/theme/icons/<old name>.svg  (served instead of lib/<old name>.png by lib_theme.php)
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync, copyFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const appLib = join(here, "../../open_enventory_2026-10-29/lib");
+const appLib = join(here, "../../open_enventory_2026-11-27/lib");
 const outDir = join(appLib, "theme/icons");
 const lucideDir = join(here, "node_modules/lucide-static/icons");
 

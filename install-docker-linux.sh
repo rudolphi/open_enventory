@@ -1,37 +1,37 @@
 #!/bin/sh
 # open enventory - installation on a Linux server with Docker
 #
-#   sudo sh install.sh                  install (or repair) in /srv/open-enventory
-#   sudo sh install.sh update           backup, get the new version, restart
-#   sudo sh install.sh status           is it running?
-#   sudo sh install.sh backup           database backup into backups/
-#   sudo sh install.sh import FILE      take over the database of an old installation (export of
-#                                       tools/migrate/oe-export.sh, or a mysqldump / phpMyAdmin dump);
-#                                       backup first, then import and repair (update, users, structures)
+#   sudo sh install-docker-linux.sh              install or repair open enventory
+#   sudo sh install-docker-linux.sh update       back up, pull the new version, restart
+#   sudo sh install-docker-linux.sh status       check whether open enventory is running
+#   sudo sh install-docker-linux.sh backup       back up the database into backups/
+#   sudo sh install-docker-linux.sh import FILE  back up, then import and repair an old database
+#                                               (oe-export.sh, mysqldump or phpMyAdmin dump)
 #
 # Options (import): --replace (replace a database of the same name), --target NAME (dump without
 #   database name), --db NAME (only this database from the file)
 #
 # Options (install):
-#   --dir DIR        installation folder (default /srv/open-enventory, or the checkout this script is in)
+#   --dir DIR        existing project folder (defaults to the folder containing this script)
+#   --lan IP CIDR    listen on IP:8080, allowing only the given IPv4 subnet
 #   --port PORT      where the web server listens (default 127.0.0.1:8080 = only this server;
 #                    put nginx/Apache with HTTPS in front, see README)
-#   --repo URL       git repository to install from
 #   --backup-cron    nightly database backup at 02:15 (/etc/cron.d/open-enventory)
-#   --yes            do not ask (installs Docker/git if missing)
+#   --yes            do not ask (installs missing Docker packages on Ubuntu)
 #
-# What it does: checks Docker and git (offers to install them), gets the code, writes .env with a random
-# database root password (once, never overwritten), builds and starts the container, waits until the
-# web page answers and prints how to log in. Running it again is harmless.
+# Uses the local open enventory source folder and offers to install missing packages through APT on Ubuntu.
+# Creates .env with a random database root password if needed, builds the container with fresh
+# package metadata, starts it and prints how to log in.
 set -eu
 
-REPO_DEFAULT="https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git"
-DIR_DEFAULT="/srv/open-enventory"
+REPO_HTTPS="https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git"
+REPO_SSH="git@gitlab.ruhr-uni-bochum.de:goossl6y/open-enventory.git"
 
 cmd="install"
 dir=""
 port=""
-repo="$REPO_DEFAULT"
+lan_ip=""
+lan_cidr=""
 assume_yes=0
 backup_cron=0
 import_file=""
@@ -57,33 +57,24 @@ while [ $# -gt 0 ]; do
 		--replace) import_opts="$import_opts --replace" ;;
 		--target|--db) [ $# -ge 2 ] || die "$1 needs a database name"; import_opts="$import_opts $1 $2"; shift ;;
 		--dir) [ $# -ge 2 ] || die "--dir needs a folder"; dir="$2"; shift ;;
+		--lan) [ $# -ge 3 ] || die "--lan needs the server IPv4 address and allowed subnet"; lan_ip="$2"; lan_cidr="$3"; shift 2 ;;
 		--port) [ $# -ge 2 ] || die "--port needs a value, e.g. 127.0.0.1:8080"; port="$2"; shift ;;
-		--repo) [ $# -ge 2 ] || die "--repo needs a URL"; repo="$2"; shift ;;
 		--backup-cron) backup_cron=1 ;;
 		--yes|-y) assume_yes=1 ;;
-		-h|--help) sed -n '2,26s/^# \{0,1\}//p' "$0" 2>/dev/null || say "see the comment at the top of install.sh"; exit 0 ;;
+		-h|--help) sed -n '2,/^[^#]/{s/^# \{0,1\}//p;}' "$0"; exit 0 ;;
 		*) die "unknown argument: $1 (see --help)" ;;
 	esac
 	shift
 done
 
-# --- where: explicit --dir, else the checkout this script is in, else the default ---
-if [ -z "$dir" ]; then
-	here=$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)
-	if [ -n "$here" ] && [ -f "$here/compose.yaml" ] && [ -f "$here/docker/Dockerfile" ]; then
-		dir="$here"
-	else
-		dir="$DIR_DEFAULT"
-	fi
-fi
+dir=${dir:-$(dirname "$0")}
+dir=$(CDPATH= cd "$dir" 2>/dev/null && pwd) || die "project folder does not exist"
 
-pkg_install() { # best effort with the distribution's package manager
-	if command -v apt-get >/dev/null 2>&1; then apt-get update -qq && apt-get install -y -qq "$@"
-	elif command -v dnf >/dev/null 2>&1; then dnf install -y -q "$@"
-	elif command -v zypper >/dev/null 2>&1; then zypper --non-interactive install "$@"
-	elif command -v apk >/dev/null 2>&1; then apk add --quiet "$@"
-	else return 1
-	fi
+pkg_install() {
+	need_root
+	( . /etc/os-release && [ "${ID:-}" = ubuntu ] ) ||
+		die "automatic package installation is supported on Ubuntu; install $* with your distribution's package manager"
+	apt-get update && apt-get install -y "$@" || die "could not install packages through APT: $*"
 }
 
 need_root() {
@@ -93,13 +84,10 @@ need_root() {
 check_docker() {
 	if ! command -v docker >/dev/null 2>&1; then
 		say "Docker is not installed."
-		need_root
-		if ask "Install Docker now (official script from get.docker.com)?"; then
-			command -v curl >/dev/null 2>&1 || pkg_install curl || die "curl is missing"
-			curl -fsSL https://get.docker.com | sh
-			command -v systemctl >/dev/null 2>&1 && systemctl enable --now docker >/dev/null 2>&1 || true
+		if ask "Install Docker and Compose using Ubuntu's configured APT sources?"; then
+			pkg_install docker.io docker-compose-v2
 		else
-			die "install Docker Engine with the Compose plugin first: https://docs.docker.com/engine/install/"
+			die "install Docker Engine and Docker Compose first"
 		fi
 	fi
 	docker info >/dev/null 2>&1 || {
@@ -108,8 +96,8 @@ check_docker() {
 	}
 	docker compose version >/dev/null 2>&1 || {
 		say "The Docker Compose plugin is missing."
-		if ask "Install it (docker-compose-plugin)?"; then
-			pkg_install docker-compose-plugin || die "please install the Docker Compose plugin"
+		if ask "Install Docker Compose using Ubuntu's configured APT sources?"; then
+			pkg_install docker-compose-v2
 		else
 			die "please install the Docker Compose plugin"
 		fi
@@ -117,6 +105,11 @@ check_docker() {
 }
 
 compose() { (cd "$dir" && docker compose "$@"); }
+
+build_and_start() {
+	compose build --pull --no-cache
+	compose up -d --no-build
+}
 
 random_password() {
 	if command -v openssl >/dev/null 2>&1; then
@@ -163,7 +156,7 @@ install_cron() {
 	need_root
 	mkdir -p /etc/cron.d
 	cat > /etc/cron.d/open-enventory <<CRON
-# open enventory: nightly database backup into $dir/backups (install.sh --backup-cron)
+# open enventory: nightly database backup into $dir/backups (install-docker-linux.sh --backup-cron)
 15 2 * * * root cd "$dir" && tools/backup.sh >/dev/null
 CRON
 	chmod 644 /etc/cron.d/open-enventory
@@ -171,23 +164,49 @@ CRON
 }
 
 do_install() {
+	[ -f "$dir/compose.yaml" ] && [ -f "$dir/docker/Dockerfile" ] &&
+		[ -f "$dir/open_enventory_2026-11-27/index.php" ] ||
+		die "open enventory source files are missing in $dir; run from a complete project folder or pass --dir"
+
+	if [ -z "$port$lan_ip$lan_cidr" ] && [ "$assume_yes" = 0 ] && [ -t 0 ]; then
+		say "Access: [1] This computer only, [2] Local network (HTTP), [Enter] Keep current/default"
+		printf 'Choose access mode: '
+		read -r access_mode || access_mode=""
+		case "$access_mode" in
+			1) port="127.0.0.1:8080" ;;
+			2)
+				printf 'Server IPv4 address: '
+				read -r lan_ip || die "server IPv4 address required"
+				printf 'Allowed IPv4 subnet (example: 192.168.1.0/24): '
+				read -r lan_cidr || die "allowed subnet required"
+				[ -n "$lan_ip" ] && [ -n "$lan_cidr" ] || die "server IPv4 address and subnet required"
+				;;
+			"") ;;
+			*) die "choose 1 or 2" ;;
+		esac
+	fi
+	if [ -n "$lan_ip$lan_cidr" ]; then
+		[ -z "$port" ] || die "use either --lan or --port"
+		awk -v ip="$lan_ip" -v cidr="$lan_cidr" '
+			function ipv4(address, parts, i) {
+				if (split(address, parts, /[.]/) != 4) return 0
+				for (i = 1; i <= 4; i++)
+					if (parts[i] !~ /^[0-9]+$/ || parts[i] > 255) return 0
+				return 1
+			}
+			BEGIN {
+				exit !(ipv4(ip) && ip !~ /^0[.]/ &&
+					split(cidr, subnet, "/") == 2 && ipv4(subnet[1]) &&
+					subnet[2] ~ /^[0-9]+$/ && subnet[2] >= 1 && subnet[2] <= 32)
+			}' || die "use a specific server IPv4 address and a valid IPv4 subnet (CIDR)"
+		port="$lan_ip:8080"
+	fi
+
 	step "Docker"
 	check_docker
 	say "$(docker --version)"
 
 	step "open enventory in $dir"
-	if [ -f "$dir/compose.yaml" ]; then
-		say "already there, using it"
-	else
-		command -v git >/dev/null 2>&1 || {
-			need_root
-			if ask "git is missing, install it?"; then pkg_install git || die "please install git"; else die "please install git"; fi
-		}
-		[ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ] && die "$dir exists and is not empty"
-		mkdir -p "$(dirname "$dir")"
-		say "git clone $repo"
-		git clone --quiet "$repo" "$dir" || die "could not get $repo (for a private project: log in with your GitLab account or a deploy token)"
-	fi
 
 	step "settings (.env)"
 	umask 077
@@ -200,14 +219,20 @@ do_install() {
 		say "keeping the existing root password"
 	fi
 	if [ -n "$port" ]; then
+		if [ -n "$lan_cidr" ]; then
+			set_env OE_LAN_CIDR "$lan_cidr"
+		fi
 		set_env OE_PORT "$port"
+		if [ -z "$lan_cidr" ]; then
+			set_env OE_LAN_CIDR ""
+		fi
 	fi
 	umask 022
 	port_now=$(env_value OE_PORT)
 	port_now=${port_now:-127.0.0.1:8080}
 
 	step "building and starting the container (the first time takes a few minutes)"
-	compose up -d --build
+	build_and_start
 	wait_ready
 
 	if [ "$backup_cron" = 1 ]; then
@@ -215,10 +240,12 @@ do_install() {
 		install_cron
 	fi
 
+	lan_now=$(env_value OE_LAN_CIDR)
 	case "$port_now" in
 		127.0.0.1:*|localhost:*) where="http://${port_now} (only on this server)" ;;
 		*) where="port ${port_now}" ;;
 	esac
+	[ -z "$lan_now" ] || where="http://$port_now (allowed subnet: $lan_now)"
 	step "done"
 	say "open enventory is running: $where"
 	say "log in:   database storage, user root, password: $(env_value OE_ROOT_PASSWORD)"
@@ -228,9 +255,9 @@ do_install() {
 		127.0.0.1:*|localhost:*) say "from other computers: put nginx/Apache with HTTPS in front (README, \"Installation auf einem Linux-Server\")" ;;
 		*) say "WARNING: reachable from the network without HTTPS; passwords travel unencrypted. Better: --port 127.0.0.1:8080 and HTTPS in front." ;;
 	esac
-	[ "$backup_cron" = 1 ] || say "backups:  sudo sh $dir/install.sh backup, or nightly with --backup-cron"
-	say "update:   sudo sh $dir/install.sh update"
-	say "import:   sudo sh $dir/install.sh import FILE   (database of an old installation)"
+	[ "$backup_cron" = 1 ] || say "backups:  sudo sh $dir/install-docker-linux.sh backup, or nightly with --backup-cron"
+	say "update:   sudo sh $dir/install-docker-linux.sh update"
+	say "import:   sudo sh $dir/install-docker-linux.sh import FILE   (database of an old installation)"
 
 	# an old installation to take over? (only when someone is at the keyboard)
 	if [ "$assume_yes" = 0 ] && [ -r /dev/tty ] && ask "Take over the database of an old open enventory installation now?"; then
@@ -242,7 +269,7 @@ do_install() {
 		say "   only keep their passwords if the dump contains the system database mysql."
 		say "2. Copy that file to this server, e.g.  scp OLD-SERVER:open-enventory-export-*.sql.gz /tmp/"
 		say "   Tables (containers as CSV/tab-separated) are imported later in open enventory: as root, Settings > Import."
-		printf 'Path of the file on this server (empty = later with "install.sh import FILE"): ' > /dev/tty
+		printf 'Path of the file on this server (empty = later with "install-docker-linux.sh import FILE"): ' > /dev/tty
 		read -r import_file < /dev/tty || import_file=""
 		if [ -n "$import_file" ]; then do_import; fi
 	fi
@@ -256,7 +283,7 @@ ask_text() { # ask_text QUESTION -> answer on stdout
 
 do_import() {
 	[ -f "$dir/compose.yaml" ] || die "no installation in $dir (use --dir)"
-	[ -n "$import_file" ] || die "which file? sudo sh install.sh import FILE"
+	[ -n "$import_file" ] || die "which file? sudo sh install-docker-linux.sh import FILE"
 	[ -f "$import_file" ] || die "file not found: $import_file"
 	check_docker
 	wait_ready
@@ -298,12 +325,17 @@ do_update() {
 	backup_now
 	step "new version"
 	if [ -d "$dir/.git" ]; then
-		git -C "$dir" pull --ff-only || die "git pull failed (local changes in $dir?)"
+		origin=$(git -C "$dir" remote get-url origin) || die "no Git remote named origin in $dir"
+		case "$origin" in
+			"$REPO_HTTPS"|"$REPO_SSH") ;;
+			*) die "origin does not point to the open enventory GitLab repository" ;;
+		esac
+		git -C "$dir" pull --ff-only origin main || die "git pull failed (local changes in $dir?)"
 	else
 		say "$dir is no git checkout, skipping git pull"
 	fi
 	step "restart"
-	compose up -d --build
+	build_and_start
 	wait_ready
 	say "update done"
 }

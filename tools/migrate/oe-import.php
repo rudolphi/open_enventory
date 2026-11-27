@@ -18,7 +18,7 @@ Options:
   --app DIR        open enventory folder (default: found automatically)
 
 Docker:   docker compose exec open-enventory php /var/www/tools/migrate/oe-import.php /tmp/export.sql.gz
-          (install.sh import FILE does that, with a backup before)
+          (install-docker-linux.sh import FILE does that, with a backup before)
 Exit codes: 0 done, 1 error, 2 usage, 3 a database of that name exists (use --replace), 4 no open enventory database in the file,
             5 a single database without name in the file (use --target NAME)
 */
@@ -51,7 +51,7 @@ if ($file === "" || !is_file($file)) {
 // the application
 $app = $opt["app"] ?: (getenv("OE_APP_DIR") ?: "");
 if ($app === "") {
-	foreach (array("/var/www/html", __DIR__ . "/../../open_enventory_2026-10-29", __DIR__ . "/../../htdocs") as $c) {
+	foreach (array("/var/www/html", __DIR__ . "/../../open_enventory_2026-11-27", __DIR__ . "/../../htdocs") as $c) {
 		if (is_file($c . "/lib_import_backup.php")) { $app = $c; break; }
 	}
 }

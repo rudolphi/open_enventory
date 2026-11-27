@@ -13,7 +13,7 @@
 #     the users keep their passwords in the new installation
 # The old installation is only read, nothing is changed.
 # Then copy the file to the new installation and import it there:
-#   Linux:   sudo sh install.sh import <file>
+#   Linux:   sudo sh install-docker-linux.sh import <file>
 #   Windows: Start menu "open enventory Daten übernehmen"
 set -eu
 
@@ -121,4 +121,4 @@ server=$(sql "SELECT @@hostname" 2>/dev/null || hostname)
 gzip -dc "$out" | tail -n 1 | grep -q "Dump completed" || die "the export is incomplete: $out"
 echo "export: $out ($(du -h "$out" | cut -f1))"
 echo "users with password: $(gzip -dc "$out" | head -n 500 | grep -c '^-- OEUSER' || true)"
-echo "next: copy the file to the new installation and import it there (Linux: sudo sh install.sh import <file>)"
+echo "next: copy the file to the new installation and import it there (Linux: sudo sh install-docker-linux.sh import <file>)"

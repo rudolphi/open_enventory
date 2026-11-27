@@ -1,7 +1,6 @@
 *.zip
 **/.svn
 .env
-README.txt
-install_open_enventory.sh
+CHANGELOG.txt
 backups/
 tools/**/node_modules/
