@@ -167,18 +167,43 @@ function oeNav(sideUrl,mainUrl) {
 		return true;
 	}
 }
+// lab journal: the search form on the right (frame searchBottom below the main page, lib/misc.js activateSearch),
+// so that Suchen shows the search on both sides; the inventory has no such frame (false, nothing changes)
+function oeShowSearch() {
+	try {
+		var w=top.frames['mainpage'];
+		if (top.frames['searchBottom'] && w.activateSearch) {
+			w.activateSearch(true);
+			return true;
+		}
+	} catch (e) {}
+	return false;
+}
 function oeGoHome(sideUrl) {
 	try {
 		var cur=oeState();
-		if (oeIsHome(cur.side)) { // already in the search: fresh search form, results stay
-			top.frames['sidenav'].location.href=sideUrl;
+		if (oeIsHome(cur.side)) { // already in the search: lab journal opens the search form on the right (the side bar
+			// keeps its values, the form reads them); inventory: fresh search form, results stay
+			if (!oeShowSearch()) {
+				top.frames['sidenav'].location.href=sideUrl;
+			}
 			return false;
 		}
 		var home=top.oeHomeState;
 		oeRemember();
 		top.frames['sidenav'].location.href=home?home.side:sideUrl;
-		if (home) {
+		if (home && home.main!=cur.main) {
+			var el=top.document.getElementsByName('mainpage')[0];
+			if (el && top.frames['searchBottom']) {
+				el.addEventListener('load',function once() {
+					el.removeEventListener('load',once);
+					oeShowSearch();
+				});
+			}
 			top.frames['mainpage'].location.href=home.main;
+		}
+		else {
+			oeShowSearch();
 		}
 		return false;
 	} catch (e) {

@@ -390,14 +390,39 @@ function oeImportRun($file,$opts,$log) {
 	}
 	mysqli_query($dbObj,"FLUSH PRIVILEGES");
 
-	// older databases open open enventory in an extra (full screen) window after the login; new ones do not
+	// settings of older databases: no extra (full screen) window after the login, as in new databases; the structure
+	// editor VectorMol becomes its successor VectorMol2 (the default of new databases; other editors stay), globally
+	// and in the users' own settings
+	$oeVm2=function (&$s) {
+		$changed=false;
+		foreach (array("applet_code","applet_rxn_code") as $k) {
+			if (($s[$k]??null)==="VectorMol") {
+				$s[$k]="VectorMol2";
+				$changed=true;
+			}
+		}
+		return $changed;
+	};
 	foreach ($rename as $target) {
 		$res=mysqli_query($dbObj,"SELECT value FROM `".$target."`.global_settings WHERE name='settings'");
 		$row=$res?mysqli_fetch_row($res):null;
 		$gs=$row?@unserialize($row[0],array("allowed_classes" => false)):false;
-		if (is_array($gs) && empty($gs["no_win_open_on_start"])) {
-			$gs["no_win_open_on_start"]=1;
-			mysqli_query($dbObj,"UPDATE `".$target."`.global_settings SET value='".mysqli_real_escape_string($dbObj,serialize($gs))."' WHERE name='settings'");
+		if (is_array($gs)) {
+			$changed=$oeVm2($gs);
+			if (empty($gs["no_win_open_on_start"])) {
+				$gs["no_win_open_on_start"]=1;
+				$changed=true;
+			}
+			if ($changed) {
+				mysqli_query($dbObj,"UPDATE `".$target."`.global_settings SET value='".mysqli_real_escape_string($dbObj,serialize($gs))."' WHERE name='settings'");
+			}
+		}
+		$res=mysqli_query($dbObj,"SELECT person_id, preferences FROM `".$target."`.person WHERE preferences LIKE '%\"VectorMol\"%'");
+		while ($res && ($row=mysqli_fetch_row($res))) {
+			$prefs=@unserialize($row[1],array("allowed_classes" => false));
+			if (is_array($prefs) && $oeVm2($prefs)) {
+				mysqli_query($dbObj,"UPDATE `".$target."`.person SET preferences='".mysqli_real_escape_string($dbObj,serialize($prefs))."' WHERE person_id=".intval($row[0]));
+			}
 		}
 	}
 
