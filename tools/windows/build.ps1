@@ -97,6 +97,9 @@ $keep = @("mariadbd.exe", "mysqld.exe", "server.dll", "mariadb.exe", "mariadb-ad
 foreach ($f in $keep) { Copy-Item (Join-Path $m.FullName "bin\$f") "$Stage\mariadb\bin\" }
 Get-ChildItem (Join-Path $m.FullName "bin") -Filter *.dll | Copy-Item -Destination "$Stage\mariadb\bin\"
 Copy-Tree (Join-Path $m.FullName "share") "$Stage\mariadb\share"
+# client part of the login through the Windows identity (gssapi): oe.ps1 starts, stops and backs up without password
+New-Item -ItemType Directory "$Stage\mariadb\lib\plugin" -Force | Out-Null
+Copy-Item (Join-Path $m.FullName "lib\plugin\auth_gssapi_client.dll") "$Stage\mariadb\lib\plugin\"
 foreach ($f in @("COPYING", "README.md", "THIRDPARTY")) { if (Test-Path (Join-Path $m.FullName $f)) { Copy-Item (Join-Path $m.FullName $f) "$Stage\mariadb\" } }
 
 Step "PEAR base classes (PEAR.php, PEAR/Exception.php, System.php, Console/Getopt.php; on Linux: php-pear)"

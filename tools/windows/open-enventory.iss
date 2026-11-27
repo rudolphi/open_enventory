@@ -58,7 +58,7 @@ de.TaskDesktop=Verknüpfung auf dem Desktop
 de.TaskAutostart=Beim Anmelden an Windows im Hintergrund starten
 de.Start=open enventory starten
 de.Stop=open enventory beenden
-de.Credentials=open enventory Zugangsdaten
+de.ResetPassword=open enventory Passwort zurücksetzen
 de.Backup=open enventory Datensicherung
 de.Status=open enventory Status
 de.RunNow=open enventory jetzt starten
@@ -70,7 +70,7 @@ en.TaskDesktop=Desktop shortcut
 en.TaskAutostart=Start in the background when signing in to Windows
 en.Start=Start open enventory
 en.Stop=Stop open enventory
-en.Credentials=open enventory login
+en.ResetPassword=open enventory reset password
 en.Backup=open enventory backup
 en.Status=open enventory status
 en.RunNow=Start open enventory now
@@ -90,7 +90,7 @@ Source: "{#RedistDir}\vc_redist.x64.exe"; Flags: dontcopy
 [Icons]
 Name: "{group}\{cm:Start}"; Filename: "{#PS}"; Parameters: "{#OE("start")}"; IconFilename: "{app}\open-enventory.ico"; WorkingDir: "{app}"
 Name: "{group}\{cm:Stop}"; Filename: "{#PS}"; Parameters: "{#OE("stop")}"; IconFilename: "{app}\open-enventory.ico"; WorkingDir: "{app}"
-Name: "{group}\{cm:Credentials}"; Filename: "{#PS}"; Parameters: "{#OE("credentials")}"; IconFilename: "{app}\open-enventory.ico"; WorkingDir: "{app}"
+Name: "{group}\{cm:ResetPassword}"; Filename: "{#PS}"; Parameters: "{#OE("reset-password")}"; IconFilename: "{app}\open-enventory.ico"; WorkingDir: "{app}"
 Name: "{group}\{cm:Backup}"; Filename: "{#PS}"; Parameters: "{#OE("backup")}"; IconFilename: "{app}\open-enventory.ico"; WorkingDir: "{app}"
 Name: "{group}\{cm:Status}"; Filename: "{#PS}"; Parameters: "{#OE("status")}"; IconFilename: "{app}\open-enventory.ico"; WorkingDir: "{app}"
 Name: "{group}\{cm:UninstallProgram,open enventory}"; Filename: "{uninstallexe}"

@@ -5,15 +5,20 @@ open enventory for Windows (portable: Apache, PHP, MariaDB in the program folder
   oe.ps1 stop [-Quiet]                 stop both
   oe.ps1 status                        show whether it runs and where
   oe.ps1 backup                        database backup into Documents\open enventory Datensicherung
-  oe.ps1 credentials                   show (and copy) the login for root
+  oe.ps1 reset-password                forgotten administrator password: choose a new one in the browser
 
 The Start menu entries call this script. Program files: the folder of this script.
 Data (database, generated configuration, logs): %LOCALAPPDATA%\open-enventory, or <program>\data when that
 path contains characters outside ASCII (Apache and MariaDB do not cope with them reliably).
 The configuration is generated on every start, so moving or updating the installation needs nothing else.
+
+Passwords: none is generated or stored. The administrator (root) chooses the password in the browser on first use
+(htdocs\setup.php; until then a single-use account oe_setup exists, its secret in <data>\setup). Besides that
+password, root may log in through the Windows identity of the user who installed it (MariaDB gssapi with the
+user's SID, like the socket login on Linux): this script uses that for starting, stopping, backups and updates.
 #>
 param(
-	[ValidateSet("start", "stop", "restart", "status", "backup", "credentials")]
+	[ValidateSet("start", "stop", "restart", "status", "backup", "reset-password", "credentials")]
 	[string]$Action = "start",
 	[switch]$NoBrowser,
 	[switch]$Quiet
@@ -34,6 +39,9 @@ $SettingsFile = Join-Path $DataRoot "settings.ini"
 $MariaBin = Join-Path $App "mariadb\bin"
 $PhpDir = Join-Path $App "php"
 $ApacheDir = Join-Path $App "apache"
+$SetupDir = Join-Path $DataRoot "setup"
+# root's login without password: the Windows account of this user (MariaDB gssapi, checked by its SID)
+$GssAuth = "SID:" + [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 
 function Get-Fwd([string]$p) { return $p.Replace("\", "/") } # forward slashes for Apache, PHP and MariaDB
 
@@ -87,7 +95,7 @@ function Read-Settings {
 	return $s
 }
 function Save-Settings($s) {
-	$lines = @("# open enventory settings (generated; RootPassword = database administrator root)")
+	$lines = @("# open enventory settings (generated: ports, MariaDB version; no passwords)")
 	foreach ($k in ($s.Keys | Sort-Object)) { $lines += "$k=$($s[$k])" }
 	Set-Content -Path $SettingsFile -Value $lines -Encoding UTF8
 }
@@ -179,8 +187,9 @@ port=$($s.DbPort)
 host=127.0.0.1
 "@
 	[System.IO.File]::WriteAllText((Join-Path $Conf "my.ini"), $my, $utf8)
-	# login for the maintenance tools (shutdown, backup, upgrade); the data folder belongs to this Windows user
-	$client = "[client]`r`nuser=root`r`npassword=$($s.RootPassword)`r`nhost=127.0.0.1`r`nport=$($s.DbPort)`r`n"
+	# login for the maintenance tools (shutdown, backup, upgrade): root through the Windows identity (gssapi),
+	# no password; the client part of gssapi is in mariadb\lib\plugin
+	$client = "[client]`r`nuser=root`r`nhost=127.0.0.1`r`nport=$($s.DbPort)`r`nplugin-dir=""$appF/mariadb/lib/plugin""`r`n"
 	[System.IO.File]::WriteAllText((Join-Path $Conf "client.cnf"), $client, $utf8)
 
 	# PHP: the same php.ini as the Docker container, plus Windows paths and extensions
@@ -265,6 +274,38 @@ DirectoryIndex index.php index.html
 }
 
 # ---------------------------------------------------------------- actions
+# ---------------------------------------------------------------- database accounts
+# a short-lived option file with a password (only for the moment it is needed, then deleted)
+function New-TempCnf([string]$password, $s) {
+	$f = Join-Path $Tmp ("init-" + [guid]::NewGuid().ToString("N") + ".cnf")
+	$text = "[client]`r`nuser=root`r`npassword=$password`r`nhost=127.0.0.1`r`nport=$($s.DbPort)`r`n"
+	[System.IO.File]::WriteAllText($f, $text, (New-Object System.Text.UTF8Encoding($false)))
+	return $f
+}
+function Invoke-Sql([string]$sql, [string]$cnf) {
+	if (-not $cnf) { $cnf = Join-Path $Conf "client.cnf" }
+	return (Invoke-Tool (Join-Path $MariaBin "mariadb.exe") @("--defaults-extra-file=$cnf", "-e", $sql))
+}
+function Test-SetupPending { return (Test-Path (Join-Path $SetupDir "secret")) }
+# root without password, only through the Windows identity, plus the single-use account oe_setup with which
+# the browser page sets root's password (htdocs\setup.php); $cnf: a login that may change accounts
+function Initialize-Setup([string]$cnf) {
+	$secret = New-Password
+	$sql = "ALTER USER root@localhost IDENTIFIED VIA gssapi AS '$GssAuth'; " +
+		"DROP USER IF EXISTS oe_setup@localhost; CREATE USER oe_setup@localhost IDENTIFIED BY '$secret'; " +
+		"GRANT CREATE USER ON *.* TO oe_setup@localhost; FLUSH PRIVILEGES;"
+	if ((Invoke-Sql $sql $cnf) -ne 0) { throw "Die Einrichtung des Administrator-Kontos ist fehlgeschlagen (siehe $Logs\oe.log)." }
+	if (-not (Test-Path $SetupDir)) { New-Item -ItemType Directory -Force $SetupDir | Out-Null }
+	[System.IO.File]::WriteAllText((Join-Path $SetupDir "secret"), $secret, (New-Object System.Text.UTF8Encoding($false)))
+}
+# the other root accounts of mariadb-install-db (127.0.0.1, ::1, computer name): open enventory connects to
+# localhost, MariaDB maps the loopback addresses to it; one account keeps the logins clear
+function Remove-ExtraRoot([string]$cnf) {
+	$hosts = @("127.0.0.1", "::1", $env:COMPUTERNAME, $env:COMPUTERNAME.ToLower())
+	$sql = ($hosts | Select-Object -Unique | ForEach-Object { "DROP USER IF EXISTS root@'$_';" }) -join " "
+	Invoke-Sql $sql $cnf | Out-Null
+}
+
 function Start-OE {
 	$s = Read-Settings
 	$dbRunning = Test-OurProcess (Join-Path $Run "mariadb.pid") "mariadbd"
@@ -275,7 +316,8 @@ function Start-OE {
 	}
 	Show-Progress "open enventory wird gestartet ..."
 	$firstRun = -not (Test-Path (Join-Path $Db "mysql"))
-	if (-not $s.ContainsKey("RootPassword") -or -not $s.RootPassword) { $s.RootPassword = New-Password }
+	# older versions stored a generated root password here: used once more below, then removed
+	$oldPassword = $s["RootPassword"]
 	if (-not $dbRunning) { $s.DbPort = Find-Port $s["DbPort"] 3307 3399 }
 	if (-not $webRunning) { $s.HttpPort = Find-Port $s["HttpPort"] 8080 8099 }
 	foreach ($d in @($DataRoot)) { if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force $d | Out-Null } }
@@ -289,7 +331,9 @@ function Start-OE {
 		if ((Test-Path $Db) -and -not (Test-Path (Join-Path $Db "ibdata1"))) {
 			Get-ChildItem $Db -Force | Remove-Item -Recurse -Force
 		}
-		$code = Invoke-Tool (Join-Path $MariaBin "mariadb-install-db.exe") @("--datadir=$Db", "--password=$($s.RootPassword)", "--port=$($s.DbPort)")
+		# a temporary password, only in memory: right after the start root switches to the Windows identity
+		$initPassword = New-Password
+		$code = Invoke-Tool (Join-Path $MariaBin "mariadb-install-db.exe") @("--datadir=$Db", "--password=$initPassword", "--port=$($s.DbPort)")
 		if ($code -ne 0 -or -not (Test-Path (Join-Path $Db "mysql"))) { throw "Die Datenbank konnte nicht eingerichtet werden (siehe $Logs\oe.log)." }
 	}
 
@@ -297,13 +341,40 @@ function Start-OE {
 		Show-Progress "Datenbank startet ..."
 		Start-Process -FilePath (Join-Path $MariaBin "mariadbd.exe") -ArgumentList "--defaults-file=`"$Conf\my.ini`"" -WindowStyle Hidden | Out-Null
 	}
-	$admin = Join-Path $MariaBin "mariadb-admin.exe"
-	$ok = $false
-	for ($i = 0; $i -lt 60; $i++) {
-		if ((Invoke-Tool $admin @("--defaults-extra-file=$Conf\client.cnf", "--connect-timeout=2", "ping") -Silent) -eq 0) { $ok = $true; break }
-		Start-Sleep -Milliseconds 500
+	# the login for this start: the temporary password (first start), the old stored one (once, older versions),
+	# otherwise the Windows identity (client.cnf)
+	$tempCnf = $null
+	if ($firstRun) { $tempCnf = New-TempCnf $initPassword $s }
+	elseif ($oldPassword) { $tempCnf = New-TempCnf $oldPassword $s }
+	$loginCnf = $(if ($tempCnf) { $tempCnf } else { Join-Path $Conf "client.cnf" })
+	try {
+		$admin = Join-Path $MariaBin "mariadb-admin.exe"
+		$ok = $false
+		for ($i = 0; $i -lt 60; $i++) {
+			if ((Invoke-Tool $admin @("--defaults-extra-file=$loginCnf", "--connect-timeout=2", "ping") -Silent) -eq 0) { $ok = $true; break }
+			Start-Sleep -Milliseconds 500
+		}
+		if (-not $ok) { throw "Die Datenbank startet nicht (siehe $Logs\mariadb.err)." }
+
+		if ($firstRun) {
+			# root only through the Windows identity until the password is chosen in the browser
+			Remove-ExtraRoot $tempCnf
+			Initialize-Setup $tempCnf
+			Write-Log "database ready; the administrator password is chosen in the browser"
+		}
+		elseif ($oldPassword) {
+			# older version: keep root's password (the user knows it), add the Windows identity, forget the file copy
+			$sql = "ALTER USER root@localhost IDENTIFIED VIA mysql_native_password USING PASSWORD('$oldPassword') OR gssapi AS '$GssAuth'; FLUSH PRIVILEGES;"
+			if ((Invoke-Sql $sql $tempCnf) -eq 0) {
+				Remove-ExtraRoot $tempCnf
+				$s.Remove("RootPassword")
+				Save-Settings $s
+				Write-Log "root: Windows identity added, the stored password removed from settings.ini"
+			}
+		}
+	} finally {
+		if ($tempCnf) { Remove-Item $tempCnf -ErrorAction SilentlyContinue }
 	}
-	if (-not $ok) { throw "Die Datenbank startet nicht (siehe $Logs\mariadb.err)." }
 
 	# after an update of MariaDB: adapt the system tables once
 	$ver = Get-MariaVersion
@@ -320,6 +391,9 @@ function Start-OE {
 		# substructure search (php.exe) use the same php.ini
 		$env:PATH = "$PhpDir;$env:PATH"
 		$env:PHPRC = $Conf
+		# first use (setup.php, index.php): where the single-use account's secret is, root's Windows identity
+		$env:OE_SETUP_DIR = $SetupDir
+		$env:OE_SETUP_GSSAPI = $GssAuth
 		Start-Process -FilePath (Join-Path $ApacheDir "bin\httpd.exe") -ArgumentList "-f `"$Conf\httpd.conf`"" -WindowStyle Hidden | Out-Null
 	}
 	$ok = $false
@@ -330,7 +404,8 @@ function Start-OE {
 	if (-not $ok) { throw "Der Webserver antwortet nicht (siehe $Logs\apache-error.log)." }
 	Close-Progress
 	Write-Log "running: http://localhost:$($s.HttpPort)/ (database port $($s.DbPort))"
-	if ($firstRun) { Show-Credentials $s $true }
+	# first use: the page asks for the administrator password (index.php leads to setup.php)
+	if ((Test-SetupPending) -and $NoBrowser) { Write-Log "the administrator password is not set yet: open http://localhost:$($s.HttpPort)/" }
 	if (-not $NoBrowser) { Start-Process "http://localhost:$($s.HttpPort)/" }
 }
 
@@ -356,18 +431,31 @@ function Stop-OE {
 	Write-Log "stopped"
 }
 
-function Show-Credentials($s, [bool]$first) {
-	if (-not $s.ContainsKey("RootPassword")) { Show-Info "open enventory wurde noch nicht gestartet."; return }
-	try { Set-Clipboard -Value $s.RootPassword } catch { }
-	$port = $s["HttpPort"]
-	$intro = ""
-	if ($first) { $intro = "open enventory ist eingerichtet.`r`n`r`n" }
-	$text = $intro + "Anmeldung als Administrator:`r`n`r`n" +
-		"   Datenbank:  storage`r`n   Benutzer:     root`r`n   Passwort:     $($s.RootPassword)`r`n`r`n" +
-		"Das Passwort ist in der Zwischenablage. Als root legen Sie Benutzer und Laborjournale an.`r`n" +
-		"Diese Angaben zeigt auch der Startmenü-Eintrag ""open enventory Zugangsdaten"".`r`n`r`n" +
-		"Adresse: http://localhost:$port/"
-	if ($Quiet) { Write-Output $text } else { [void][System.Windows.Forms.MessageBox]::Show($text, "open enventory", "OK", "Information") }
+# older Start menu entry "Zugangsdaten": the password is no longer stored, say how to log in
+function Show-Credentials {
+	$s = Read-Settings
+	Show-Info ("Anmeldung als Administrator: Datenbank storage, Benutzer root, mit dem Passwort, das Sie beim ersten Start festgelegt haben. " +
+		"Es ist nirgends gespeichert.`r`n`r`nPasswort vergessen? Startmenü ""open enventory Passwort zurücksetzen"".`r`n`r`nAdresse: http://localhost:$($s['HttpPort'])/")
+}
+
+# forgotten administrator password: only the Windows user who installed open enventory can do this (root's
+# Windows identity); root keeps only that login and the browser asks for a new password (setup.php)
+function Reset-AdminPassword {
+	$question = "Das Administrator-Passwort (root) neu festlegen?`r`n`r`nDanach öffnet sich der Browser, dort das neue Passwort zweimal eingeben. Die Daten bleiben unverändert."
+	if (-not $Quiet) {
+		$answer = [System.Windows.Forms.MessageBox]::Show($question, "open enventory", "YesNo", "Question")
+		if ($answer -ne "Yes") { return }
+	}
+	$script:NoBrowser = $true
+	Start-OE
+	Initialize-Setup (Join-Path $Conf "client.cnf")
+	# Apache must know the setup folder (environment at its start): restart it
+	$httpdPid = Get-PidFromFile (Join-Path $Run "httpd.pid")
+	if ($null -ne $httpdPid) { Invoke-Tool "taskkill.exe" @("/PID", "$httpdPid", "/T", "/F") -Silent | Out-Null }
+	Remove-Item (Join-Path $Run "httpd.pid") -ErrorAction SilentlyContinue
+	$script:NoBrowser = $Quiet
+	Start-OE
+	Write-Log "administrator password reset, to be chosen in the browser"
 }
 
 function Backup-OE {
@@ -433,7 +521,8 @@ try {
 		"restart" { Stop-OE; Start-OE }
 		"status" { Show-Status }
 		"backup" { Backup-OE }
-		"credentials" { Show-Credentials (Read-Settings) $false }
+		"credentials" { Show-Credentials }
+		"reset-password" { Reset-AdminPassword }
 	}
 } catch {
 	Close-Progress

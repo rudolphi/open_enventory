@@ -97,8 +97,8 @@ Danach wird jede Datenbank automatisch repariert, mit open enventorys eigenen Fu
 
 `open-enventory-setup-<Version>.exe` installiert open enventory für den angemeldeten Benutzer, **ohne Administratorrechte**: Apache, PHP 8.5 und MariaDB 11.8 liegen im Programmordner (`%LOCALAPPDATA%\Programs\open-enventory`), es werden keine Dienste eingerichtet. Startmenü:
 
-- **open enventory starten** – startet Datenbank und Webserver und öffnet den Browser. Beim ersten Start wird die Datenbank eingerichtet und das Root-Passwort angezeigt (und in die Zwischenablage kopiert).
-- **beenden**, **Status**, **Zugangsdaten** (Root-Passwort erneut anzeigen), **Datensicherung** (nach `Dokumente\open enventory Datensicherung`, gleiches Format wie `tools/backup.sh`).
+- **open enventory starten** – startet Datenbank und Webserver und öffnet den Browser. Beim ersten Start legt man im Browser das Administrator-Passwort (`root`) fest, zweimal eingeben; es wird nirgends gespeichert. Die erste Anmeldung öffnet das Datenmanagement.
+- **beenden**, **Status**, **Passwort zurücksetzen** (neues Administrator-Passwort im Browser festlegen; geht nur für den Windows-Benutzer, der installiert hat), **Datensicherung** (nach `Dokumente\open enventory Datensicherung`, gleiches Format wie `tools/backup.sh`).
 
 Daten (Datenbank, Einstellungen, Logs) liegen in `%LOCALAPPDATA%\open-enventory` und bleiben beim Deinstallieren erhalten, wenn man es nicht anders wählt; ein Update installiert man einfach über die alte Version. Die Ports werden automatisch gewählt (Web ab 8080, Datenbank ab 3307), erreichbar ist alles nur vom eigenen Rechner. Nur wenn die Microsoft-VC++-Laufzeit (14.50 oder neuer) fehlt, installiert das Setup sie und Windows fragt einmal nach Administratorrechten. Vorschaubilder für PDF- und TIFF-Anhänge (Ghostscript, ImageMagick) fehlen unter Windows.
 
