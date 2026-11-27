@@ -502,7 +502,7 @@ function atomColourAlloc(& $im,$hex,$format) {
 // Older structures (VectorMol 1: plain single bonds to the metal) have no bonds of order 0 and stay as they were.
 // Sets on the molecule (a copy, from paintMoleculeIntoImage): "oe_hide" on bonds not drawn, "oe_plain" on bonds drawn as
 // a plain line; returns what is drawn in addition (molfile coordinates): lines to the middle of a pi ligand, the arc
-// across an allyl group, the circle of an aromatic ring.
+// across an allyl group, the circle (an ellipse for a ring drawn in perspective) of an aromatic ring.
 function prepareComplexDisplay(& $molecule) {
 	$extras=array();
 	$n=arrCount($molecule["atoms"]??null);
@@ -525,7 +525,7 @@ function prepareComplexDisplay(& $molecule) {
 		return array($x/count($ids),$y/count($ids));
 	};
 
-	// aromatic rings (type 4, e.g. Cp and arene ligands): single lines and a circle inside a simple ring
+	// aromatic rings (type 4, e.g. Cp and arene ligands): single lines and a circle (ellipse) inside a simple ring
 	$adjAr=array();
 	for ($k=0,$kMax=arrCount($bonds);$k<$kMax;$k++) {
 		if ($order($k)==1.5) {
@@ -550,10 +550,24 @@ function prepareComplexDisplay(& $molecule) {
 			if (count($adjAr[$i])!=2) { $simple=false; }
 		}
 		if ($simple) {
+			// the ring's own shape: a Cp ring drawn in perspective (flattened) gets a flattened circle, an ellipse along
+			// the ring's axes (for a regular ring the spread of its atoms along any axis is r²/2, so the axes are
+			// sqrt(2·spread)), 0.55 of the way to the atoms as for a circle
 			list($cx,$cy)=$centroid($group);
-			$r=0;
-			foreach ($group as $i) { list($ax,$ay)=$xy($i); $r+=hypot($ax-$cx,$ay-$cy); }
-			$extras[]=array("circle",$cx,$cy,0.55*$r/count($group));
+			$sxx=$syy=$sxy=0;
+			foreach ($group as $i) {
+				list($ax,$ay)=$xy($i);
+				$sxx+=($ax-$cx)*($ax-$cx);
+				$syy+=($ay-$cy)*($ay-$cy);
+				$sxy+=($ax-$cx)*($ay-$cy);
+			}
+			$cnt=count($group);
+			$sxx/=$cnt;
+			$syy/=$cnt;
+			$sxy/=$cnt;
+			$mean=($sxx+$syy)/2;
+			$diff=sqrt((($sxx-$syy)/2)**2+$sxy**2);
+			$extras[]=array("ellipse",$cx,$cy,0.55*sqrt(2*($mean+$diff)),0.55*sqrt(2*max(0,$mean-$diff)),0.5*atan2(2*$sxy,$sxx-$syy));
 		}
 	}
 
@@ -709,10 +723,11 @@ function drawComplexExtras(& $im,$extras,$xm,$xb,$ym,$yb,$black,$scale,$format) 
 				$prev=$p;
 			}
 		break;
-		case "circle":
+		case "ellipse": // centre, semi-axes, angle of the first axis
 			$prev=null;
 			for ($t=0;$t<=36;$t++) {
-				$p=$px($e[1]+$e[3]*cos($t*M_PI/18),$e[2]+$e[3]*sin($t*M_PI/18));
+				$u=$t*M_PI/18;
+				$p=$px($e[1]+$e[3]*cos($e[5])*cos($u)-$e[4]*sin($e[5])*sin($u),$e[2]+$e[3]*sin($e[5])*cos($u)+$e[4]*cos($e[5])*sin($u));
 				if ($prev) {
 					@imgline($im,$prev[0],$prev[1],$p[0],$p[1],$black,1,$format);
 				}
