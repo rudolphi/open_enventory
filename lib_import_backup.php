@@ -23,7 +23,7 @@ along with open enventory.  If not, see <http://www.gnu.org/licenses/>.
 
 /*
 Import of a database backup from an existing (old) open enventory installation, followed by the repair.
-Used by the command line (tools/migrate/oe-import.php: install.sh import, Windows "Daten übernehmen")
+Used by the command line (tools/migrate/oe-import.php: install-docker-linux.sh / install-native-linux.sh import, Windows "Daten übernehmen")
 and by the page import_backup.php (settings, root only).
 
 Accepted files (plain or .gz):
@@ -37,7 +37,7 @@ their old password hashes -> repair through open enventory itself, as an adminis
 log in as root (creates missing tables), update.php (adapts the database to the current version and recreates
 the users' permissions; users without a known password get a new one, which is reported), recalculation of
 SMILES and fingerprints (root_db_man.php fix_structures) -> redraw the structure images.
-The old installation is never touched; the importing side should make a backup first (install.sh / oe.ps1 do).
+The old installation is never touched; the importing side should make a backup first (the installers and oe.ps1 do).
 */
 
 define("OE_IMPORT_SYSTEM_DBS", "information_schema,mysql,performance_schema,sys,phpmyadmin,test");
@@ -359,7 +359,19 @@ function oeImportRun($file,$opts,$log) {
 			}
 			$exists=mysqli_query($dbObj,"SELECT 1 FROM mysql.user WHERE User='".mysqli_real_escape_string($dbObj,$user)."' AND Host='".mysqli_real_escape_string($dbObj,$host)."'");
 			if ($exists && mysqli_num_rows($exists)) {
-				$report["kept_passwords"][]=$user; // already there (e.g. from another database): keeps its password
+				// already there (e.g. from another database): keeps its password. open enventory's accounts belong to the
+				// whole server, the repair moves the permissions to the imported database -> the other one loses this user
+				$eu=mysqli_real_escape_string($dbObj,$user);
+				$et=mysqli_real_escape_string($dbObj,$target);
+				$other=array();
+				$res2=mysqli_query($dbObj,"SELECT DISTINCT Db FROM mysql.tables_priv WHERE User='".$eu."' AND Db<>'".$et."' UNION SELECT DISTINCT Db FROM mysql.db WHERE User='".$eu."' AND Db<>'".$et."'");
+				while ($res2 && ($r2=mysqli_fetch_row($res2))) { $other[]=$r2[0]; }
+				if (count($other)) {
+					$report["warnings"][]="Benutzer ".$user." gibt es schon in ".implode(", ",$other).": Konten gelten für den ganzen Server, ".$user." arbeitet ab jetzt in ".$target." (Passwort wie bisher). Soll es zwei Personen sein, in einer Datenbank umbenennen.";
+				}
+				else {
+					$report["kept_passwords"][]=$user;
+				}
 				continue;
 			}
 			if (!is_null($hash) && preg_match('/^\*[0-9A-Fa-f]{40}$/',$hash)) {
@@ -377,6 +389,17 @@ function oeImportRun($file,$opts,$log) {
 		}
 	}
 	mysqli_query($dbObj,"FLUSH PRIVILEGES");
+
+	// older databases open open enventory in an extra (full screen) window after the login; new ones do not
+	foreach ($rename as $target) {
+		$res=mysqli_query($dbObj,"SELECT value FROM `".$target."`.global_settings WHERE name='settings'");
+		$row=$res?mysqli_fetch_row($res):null;
+		$gs=$row?@unserialize($row[0],array("allowed_classes" => false)):false;
+		if (is_array($gs) && empty($gs["no_win_open_on_start"])) {
+			$gs["no_win_open_on_start"]=1;
+			mysqli_query($dbObj,"UPDATE `".$target."`.global_settings SET value='".mysqli_real_escape_string($dbObj,serialize($gs))."' WHERE name='settings'");
+		}
+	}
 
 	// repair through open enventory itself, per database
 	$web=rtrim($opts["web"],"/")."/";
