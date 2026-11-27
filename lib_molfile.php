@@ -102,6 +102,7 @@ define("oldHeader","  0  0  0  0  0  0  0  0  0 V2000");
 define("bottomLine","M  END\n");
 
 require_once "lib_formatting.php";
+require_once "lib_molfile_v3000.php"; // V3000 is turned into V2000 before reading
 //~ require_once "lib_global_funcs.php";
 //~ require_once "lib_global_settings.php";
 require_once "lib_smiles.php";
@@ -282,7 +283,10 @@ function readRxnfile($rxnfileStr,$paramHash=array()) { // liest rxnFile und gibt
 	checkSettings($paramHash,"rxn");
 	
 	$rxnfileStr=removePipes($rxnfileStr);
-	
+	if (startswith($rxnfileStr,"\$RXN V3000")) { // V3000: as V2000 (lib_molfile_v3000.php)
+		$rxnfileStr=rxnV3000ToV2000($rxnfileStr);
+	}
+
 	// does it start with $RXN ??
 	if (!isRxnfile($rxnfileStr)) {
 		// No => Molfile, take molecule as 1st reactant with no products
@@ -519,7 +523,17 @@ function readMolfile($molfileStr,$paramHash=array()) {
 	// liest Molfile und gibt Molekül-"Objekt" zurück
 	// options zum Ausschalten von Features
 	$molfileStr=removePipes($molfileStr); // schneidet auch CR/LF weg!! kein Trim, sonst stimmt ggf die Zahl der Kopfzeilen nicht mehr
-	
+
+	if (startswith($molfileStr,"\$RXN V3000")) { // V3000 reaction: as V2000 (lib_molfile_v3000.php)
+		$molfileStr=rxnV3000ToV2000($molfileStr);
+	}
+	elseif (isV3000Molfile($molfileStr)) {
+		$molfileStr=molV3000ToV2000($molfileStr);
+		if ($molfileStr==="") {
+			return array();
+		}
+	}
+
 	if (startswith($molfileStr,"\$RXN\n")) { // in case of reaction return 1st molecule
 		$molecule=readRxnfile($molfileStr,$paramHash);
 		return $molecule["molecules"][0];
