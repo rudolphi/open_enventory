@@ -580,7 +580,7 @@ function pageHeader($connectDB=true,$allowLoginForm=true,$autoCloseSession=true,
 		register_shutdown_function("dump_lang_stats");
 	}
 	
-	error_reporting(E_ALL & ~E_NOTICE & ~E_STRICT);
+	error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED); // E_STRICT is deprecated itself since PHP 8.4; deprecations would fill the log
 	if (!ini_get("date.timezone")) {
 		date_default_timezone_set("Europe/Berlin");
 	}

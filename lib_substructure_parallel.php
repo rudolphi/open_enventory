@@ -73,7 +73,12 @@ function oeSubstructureWorkerCount($jobCount) {
 }
 
 function oePhpCli() {
-	foreach (array(PHP_BINDIR."/php",PHP_BINDIR."/php.exe") as $candidate) {
+	$candidates=array(PHP_BINDIR."/php",PHP_BINDIR."/php.exe");
+	$extDir=ini_get("extension_dir");
+	if (!empty($extDir)) { // portable Windows installation: PHP_BINDIR is the build path (C:\php), php.exe sits above ext\
+		$candidates[]=dirname($extDir)."/php.exe";
+	}
+	foreach ($candidates as $candidate) {
 		if (@is_executable($candidate)) {
 			return $candidate;
 		}
@@ -109,10 +114,17 @@ function oeSubstMatchMany(array $needles, array $jobs) {
 		__DIR__."/substructure_worker.php",
 	);
 	$needleFrame=oeSssFrame($needles);
+	// Windows: stream_select and non-blocking mode do not work on pipes, only on sockets (proc_open "socket", PHP 8.0+)
+	if (PHP_OS_FAMILY==="Windows") {
+		$spec=array(0 => array("socket"),1 => array("socket"),2 => array("socket"));
+	}
+	else {
+		$spec=array(0 => array("pipe","r"),1 => array("pipe","w"),2 => array("pipe","w"));
+	}
 	$workers=array();
 	for ($b=0;$b<$workerCount;$b++) {
 		$pipes=array();
-		$proc=@proc_open($cmd,array(0 => array("pipe","r"),1 => array("pipe","w"),2 => array("pipe","w")),$pipes,__DIR__);
+		$proc=@proc_open($cmd,$spec,$pipes,__DIR__);
 		if (!is_resource($proc)) {
 			error_log("open enventory: substructure worker could not be started, comparing sequentially");
 			foreach ($workers as $w) {

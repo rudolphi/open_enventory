@@ -94,9 +94,10 @@ define("customization",""); // Customization to use: f.e.: ".sample" for use of 
 
 define("hash_algo","sha1");
 
-define("ghostscript_command","gs"); // for PDF=>PNG,txt conversion
-define("pdftotext_command","pdftotext"); // for PDF=>TXT conversion, better than gs
-define("imagemagick_command","convert"); // for TIF=>PNG conversion
+// external converters; on Windows not available by default ("convert" there is the FAT->NTFS system tool), empty = feature off
+define("ghostscript_command",PHP_OS_FAMILY==="Windows"?"":"gs"); // for PDF=>PNG,txt conversion
+define("pdftotext_command",PHP_OS_FAMILY==="Windows"?"":"pdftotext"); // for PDF=>TXT conversion, better than gs
+define("imagemagick_command",PHP_OS_FAMILY==="Windows"?"":"convert"); // for TIF=>PNG conversion
 define("java_command","java"); // for DOC/XLS/...=>PDF conversion
 define("url_prefix","http://anonymouse.org/cgi-bin/anon-www_de.cgi/");
 

@@ -26,7 +26,7 @@ require_once "lib_formatting.php";
 require_once "lib_io.php";
 
 //~ pageHeader(true,false); // no longer force login
-error_reporting(E_ALL & ~E_NOTICE & ~E_STRICT);
+error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED); // E_STRICT is deprecated itself since PHP 8.4; deprecations would fill the log
 
 header("Pragma: public");
 header("Cache-Control: must-revalidate, post-check=0, pre-check=0");

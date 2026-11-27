@@ -6,3 +6,10 @@
 # build tools
 tools/**/node_modules/
 backups/
+# Windows installer: downloads, build folders, result (tools/windows/build.ps1)
+dist/
+tools/windows/cache/
+tools/windows/stage/
+tools/windows/stage-redist/
+tools/windows/work/
+tools/windows/work-*.iss

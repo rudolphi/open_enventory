@@ -56,6 +56,17 @@ Derselbe Container wie auf dem Arbeitsplatzrechner; davor ein Webserver mit HTTP
 
 **Bestehende Datenbank übernehmen:** Dump einspielen wie beim Zurückspielen, danach die gespeicherten Strukturbilder mit dem neuen Zeichner erzeugen (siehe unten) und unter *Einstellungen → Globale Einstellungen* VectorMol 2 als Zeichenprogramm wählen.
 
+## Windows (ohne Docker, für den eigenen Rechner)
+
+`open-enventory-setup-<Version>.exe` installiert open enventory für den angemeldeten Benutzer, **ohne Administratorrechte**: Apache, PHP 8.5 und MariaDB 11.8 liegen im Programmordner (`%LOCALAPPDATA%\Programs\open-enventory`), es werden keine Dienste eingerichtet. Startmenü:
+
+- **open enventory starten** – startet Datenbank und Webserver und öffnet den Browser. Beim ersten Start wird die Datenbank eingerichtet und das Root-Passwort angezeigt (und in die Zwischenablage kopiert).
+- **beenden**, **Status**, **Zugangsdaten** (Root-Passwort erneut anzeigen), **Datensicherung** (nach `Dokumente\open enventory Datensicherung`, gleiches Format wie `tools/backup.sh`).
+
+Daten (Datenbank, Einstellungen, Logs) liegen in `%LOCALAPPDATA%\open-enventory` und bleiben beim Deinstallieren erhalten, wenn man es nicht anders wählt; ein Update installiert man einfach über die alte Version. Die Ports werden automatisch gewählt (Web ab 8080, Datenbank ab 3307), erreichbar ist alles nur vom eigenen Rechner. Nur wenn die Microsoft-VC++-Laufzeit (14.50 oder neuer) fehlt, installiert das Setup sie und Windows fragt einmal nach Administratorrechten. Vorschaubilder für PDF- und TIFF-Anhänge (Ghostscript, ImageMagick) fehlen unter Windows.
+
+**Bauen:** `powershell -ExecutionPolicy Bypass -File tools\windows\build.ps1` (braucht [Inno Setup 6](https://jrsoftware.org/isdl.php)). Die Komponenten werden heruntergeladen und gegen die SHA256-Werte in `build.ps1` geprüft; Ergebnis in `dist\`. Das Setup ist nicht signiert, Windows SmartScreen warnt deshalb beim ersten Start („Weitere Informationen → Trotzdem ausführen“).
+
 ## Was geändert ist
 
 - **Skins:** VectorMol (Standard), RUB, Flatly, Dark, System und Classic (das Original-Aussehen). Auswahl oben rechts in der Kopfzeile oder über `?skin=<name>` an jeder Adresse. Gespeichert pro Browser.
@@ -75,6 +86,7 @@ Derselbe Container wie auf dem Arbeitsplatzrechner; davor ein Webserver mit HTTP
 | `tools/icons/` | erzeugt die Liniensymbole aus Lucide (`npm install`, `node build-icons.mjs`); eigene Symbole in `custom/` |
 | `tools/regenerate_reaction_images.php` | zeichnet gespeicherte Struktur- und Reaktionsbilder neu (z. B. nach einem Import) |
 | `install.sh` | Installation, Update, Status und Backup auf einem Linux-Server |
+| `tools/windows/` | Windows-Installer: `build.ps1` (Komponenten, Prüfsummen), `open-enventory.iss` (Inno Setup), `runtime/oe.ps1` (Start, Stopp, Backup, Konfiguration) |
 | `tools/backup.sh` | Datenbank-Backup (alle Datenbanken, datiert, komprimiert) |
 
 Strukturbilder neu zeichnen (`tools/` ist in den Container eingehängt):
@@ -88,3 +100,5 @@ Ohne Docker: `OE_APP_DIR=/pfad/zu/open_enventory OE_DB_PASSWORD=... php tools/re
 ## Lizenz
 
 open enventory: GNU Affero General Public License v3 (siehe `open_enventory_2026-10-29/COPYING`). „open enventory“ ist eine eingetragene Marke von Felix Rudolphi und Lukas Gooßen. Lucide-Symbole: ISC. Schriften Instrument Sans und IBM Plex Mono: SIL Open Font License. VectorMol 2: Apache License 2.0.
+
+Der Windows-Installer enthält außerdem unverändert: Apache HTTP Server (Apache License 2.0, Build von Apache Lounge), PHP (PHP License 3.01), MariaDB (GPL v2, Quelltext unter [mariadb.org](https://mariadb.org/download/)), PEAR-Basisklassen (BSD), das CA-Zertifikatsbündel von curl/Mozilla (MPL 2.0). Die Lizenztexte liegen im Programmordner unter `licenses\`.

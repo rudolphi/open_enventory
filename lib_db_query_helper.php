@@ -64,7 +64,7 @@ function getRemoteTable($base_table) {
 
 function getBaseTable($table) {
 	global $query;
-	return $query[$table]["base_table"] ?? $table;  // no default query defined
+	return $query[$table ?? ""]["base_table"] ?? $table;  // no default query defined; null as key: deprecated in PHP 8.5, meant ""
 }
 
 function getActionBy($table,$action) {
