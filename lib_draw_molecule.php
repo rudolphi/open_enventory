@@ -558,6 +558,9 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 		$y2=$ym*$ay2+$yb;
 		
 		switch($molecule[BONDS][$a][ORIG_BOND_ORDER]??1) {
+		case 0: // "any" bond (molfile type 8), e.g. metal-ligand of a pi complex: no valence, but shown
+			drawDashedBond($im,$x1,$y1,$x2,$y2,$colorIndex["black"],$scale,$format);
+		break;
 		case 1:
 			switch($molecule[BONDS][$a][STEREO]) {
 			case 1: // up

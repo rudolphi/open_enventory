@@ -381,6 +381,30 @@ function drawSingleBond(& $im,$x1,$y1,$x2,$y2,$black,$scale,$format="gif") {
 	drawTranslatedLine($im,$x1,$y1,$x2,$y2,$black,0,$format);
 }
 
+// dashed bond: "any" bond of a molfile (type 8), e.g. metal-ligand bonds of a pi complex
+function drawDashedBond(& $im,$x1,$y1,$x2,$y2,$black,$scale,$format="gif") {
+	$lineLength=hypot(($x2-$x1),($y2-$y1));
+	if ($lineLength==0) {
+		return;
+	}
+	$dash=max(3*$scale,2);
+	switch ($format) {
+	case "svg":
+		$im.="<g>";
+	break;
+	}
+	for ($a=0;$a<$lineLength;$a+=2*$dash) {
+		$r1=$a/$lineLength;
+		$r2=min($a+$dash,$lineLength)/$lineLength;
+		@imgline($im,$x1+($x2-$x1)*$r1,$y1+($y2-$y1)*$r1,$x1+($x2-$x1)*$r2,$y1+($y2-$y1)*$r2,$black,1,$format);
+	}
+	switch ($format) {
+	case "svg":
+		$im.="</g>";
+	break;
+	}
+}
+
 function drawDoubleBond(& $im,$x1,$y1,$x2,$y2,$black,$scale,$format="gif") {
 	switch ($format) {
 	case "svg":

@@ -1221,6 +1221,18 @@ function procMolecule(& $molecule,$paramHash=array()) {
 	}
 }
 
+// bond order inside open enventory -> V2000 bond type: aromatic 1.5 -> 4, "any" bond 0 (read from type 8,
+// e.g. metal-ligand bonds of a pi complex) -> 8; earlier versions wrote "1.5" and "0", which no reader accepts
+function getMolfileBondType($order) {
+	if ($order==1.5) {
+		return 4;
+	}
+	if ($order==0) {
+		return 8;
+	}
+	return intval($order);
+}
+
 function getMolfileBody(& $molecule,$paramHash=array()) { // alles nach V2000
 	global $atMasses;
 	
@@ -1256,7 +1268,7 @@ function getMolfileBody(& $molecule,$paramHash=array()) { // alles nach V2000
 		if ($molecule[BONDS][$a][ATOM1]!=$molecule[BONDS][$a][ATOM2]) { // filter false entries
 			$retval.=leftSpace($molecule[BONDS][$a][ATOM1]+1,3).
 				leftSpace($molecule[BONDS][$a][ATOM2]+1,3).
-				leftSpace($molecule[BONDS][$a][ORIG_BOND_ORDER]+0,3).
+				leftSpace(getMolfileBondType($molecule[BONDS][$a][ORIG_BOND_ORDER]??1),3).
 				leftSpace($molecule[BONDS][$a][STEREO]+0,3).
 				multStr(leftSpace("0",3),3).
 				"\n";
