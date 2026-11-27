@@ -69,7 +69,9 @@ function showModernTopnav() {
 	};
 
 	if (($_REQUEST["mode"]??null)=="lj") { // lab journal (lj_main.php): the links of its side panel
-		$params=getSelfRef(array("~script~","table","mode","no_cache","cached_query"));
+		// without order_by: the sort order of the current list (e.g. lab_journal_entry for reactions) does not fit the
+		// tables of the other tabs (lab journals, projects: SQL error "lab_journal_code is ambiguous")
+		$params=getSelfRef(array("~script~","table","mode","no_cache","cached_query","order_by"));
 		$homeUrl="sidenav.php?desired_action=lab_journal&table=reaction&".$params;
 		$items=$home($homeUrl);
 		if ($permissions & _chemical_read) {
@@ -87,7 +89,7 @@ function showModernTopnav() {
 		$items.=$tab("sidenav.php?desired_action=settings_lj&".$params,oeSettingsMainUrl($params),"list_options_sm",s("settings_menu"));
 	}
 	else { // inventory (main.php)
-		$params=getSelfRef(array("~script~","table"));
+		$params=getSelfRef(array("~script~","table","order_by"));
 		$homeUrl="sidenav.php?desired_action=search&table=chemical_storage&".$params;
 		$items=$home($homeUrl);
 		if ($permissions & (_lj_read+_lj_read_all)) {

@@ -306,9 +306,9 @@ $filter_obj
 				$filter_obj["subreaction"][$subquery_number]=$reaction;
 				// rxnfile durchgehen und subquery bauen
 				$rxn_conditions=array();
-				if (count($reaction["molecules"])) {
+				if (arrCount($reaction["molecules"]??null)) {
 					foreach ($reaction["molecules"] as $idx => $molecule) { // rc_$subquery_number_$idx
-						if (count($molecule["atoms"])==0) {
+						if (arrCount($molecule["atoms"]??null)==0) {
 							continue;
 						}
 						$st_name="rc_".$subquery_number."_".$idx;
@@ -333,6 +333,9 @@ $filter_obj
 				}
 				if (count($rxn_conditions)) {
 					$filter_obj["subqueries"][$subquery_number]=join(" AND ",$rxn_conditions);
+				}
+				elseif (!arrCount($reaction["molecules"]??null)) { // empty drawing: no criterion (PHP 8 stopped at count(null) here)
+					$filter_obj["subqueries"][$subquery_number]="TRUE";
 				}
 				else {
 					$filter_obj["subqueries"][$subquery_number]="FALSE";
