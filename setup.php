@@ -77,10 +77,16 @@ if ($_SERVER["REQUEST_METHOD"]=="POST") {
 		}
 		else {
 			$quoted="'".mysqli_real_escape_string($db,$pw)."'";
-			// Linux/Docker: root also keeps its socket login (maintenance inside the container); Windows: password only
-			$sql=(PHP_OS_FAMILY==="Windows")
-				?"ALTER USER root@localhost IDENTIFIED BY ".$quoted
-				:"ALTER USER root@localhost IDENTIFIED VIA mysql_native_password USING PASSWORD(".$quoted.") OR unix_socket";
+			// root keeps its login without password for maintenance: Linux/Docker the socket inside the container,
+			// the portable Windows version the Windows identity of its user (gssapi, OE_SETUP_GSSAPI from oe.ps1)
+			$gss=(string)getenv("OE_SETUP_GSSAPI");
+			if (PHP_OS_FAMILY==="Windows") {
+				$sql="ALTER USER root@localhost IDENTIFIED VIA mysql_native_password USING PASSWORD(".$quoted.")".
+					(preg_match('/^SID:S-[0-9-]+$/',$gss)?" OR gssapi AS '".$gss."'":"");
+			}
+			else {
+				$sql="ALTER USER root@localhost IDENTIFIED VIA mysql_native_password USING PASSWORD(".$quoted.") OR unix_socket";
+			}
 			if (!mysqli_query($db,$sql)) {
 				$message=su_t("Das Passwort ließ sich nicht setzen: ","The password could not be set: ").mysqli_error($db);
 			}

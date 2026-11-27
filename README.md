@@ -44,7 +44,7 @@ Derselbe Container wie auf dem Arbeitsplatzrechner. Der Installer fragt im Termi
 
    Bei jeder Installation und jedem Update prüft Docker auf ein aktuelles Ubuntu-Basisimage und baut den Container ohne Build-Cache. Apache, PHP und MariaDB werden dabei aus den Ubuntu-Paketquellen im Image installiert.
 
-   Für **LAN-Zugriff** wähle `2` und gib die IPv4-Adresse des Servers und das zugelassene Subnetz ein. Die LAN-Einstellung lässt sich auch direkt setzen:
+   Der Installer stellt eine einzige Frage: *Wer soll open enventory benutzen?* `1` nur dieser Server (für den Zugriff über einen Webserver mit HTTPS, siehe Schritt 2) oder `2` die Rechner im lokalen Netz; Adresse und Netz des Servers erkennt er selbst, Enter übernimmt den Vorschlag. Docker wird bei Bedarf ohne Rückfrage installiert und gestartet. Die Ausgabe bleibt kurz, alle Details stehen in `install.log`; bei einem Fehler zeigt der Installer die letzten Zeilen und den Weg zum Log. Die LAN-Einstellung lässt sich auch direkt setzen:
 
    ```sh
    sudo sh install-docker-linux.sh --lan 192.168.1.20 192.168.1.0/24
