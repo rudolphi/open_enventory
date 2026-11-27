@@ -19,7 +19,8 @@ RUN for d in /etc/php/*/apache2/conf.d /etc/php/*/cli/conf.d; do cp /tmp/oe-php.
     && rm /tmp/oe-php.ini
 COPY docker/mariadb.cnf /etc/mysql/mariadb.conf.d/99-open-enventory.cnf
 COPY docker/entrypoint.sh /usr/local/bin/oe-entrypoint
-RUN chmod 755 /usr/local/bin/oe-entrypoint
+COPY tools/oe-setup-init.sh /usr/local/bin/oe-setup-init
+RUN chmod 755 /usr/local/bin/oe-entrypoint /usr/local/bin/oe-setup-init
 
 COPY open_enventory_2026-11-27/ /var/www/html/
 

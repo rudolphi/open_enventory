@@ -6,8 +6,6 @@
 # Older installations with OE_ROOT_PASSWORD in .env: that password is set on the first start, as before.
 set -e
 
-OE_SETUP_DIR=/run/oe-setup
-
 if [ -n "${OE_LAN_CIDR:-}" ]; then
     case "$OE_LAN_CIDR" in
         *[!0-9./]*|*/0*|*/*/*) echo "Invalid OE_LAN_CIDR" >&2; exit 1 ;;
@@ -48,30 +46,9 @@ SQL
     echo "MariaDB initialised; log in to open enventory as root."
 fi
 
-# administrator password set? (root has a password hash besides the socket login)
-root_has_password=$(mariadb --protocol=socket -u root -N -e "SELECT COUNT(*) FROM mysql.global_priv WHERE User='root' AND Host='localhost' AND Priv LIKE '%\"authentication_string\":\"*%'")
-if [ "$root_has_password" = 0 ]; then
-    # first use: a single-use account that may set root's password, its secret only in /run (container memory),
-    # readable by the web server; whoever opens the page first chooses the password (as WordPress or Nextcloud
-    # do), setup.php then removes account and secret
-    secret=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
-    mariadb --protocol=socket -u root <<SQL
-DROP USER IF EXISTS oe_setup@localhost;
-CREATE USER oe_setup@localhost IDENTIFIED BY '${secret}';
-GRANT CREATE USER ON *.* TO oe_setup@localhost;
-FLUSH PRIVILEGES;
-SQL
-    rm -rf "$OE_SETUP_DIR"
-    mkdir -p "$OE_SETUP_DIR"
-    printf '%s' "$secret" > "$OE_SETUP_DIR/secret"
-    chown -R www-data:www-data "$OE_SETUP_DIR"
-    chmod 700 "$OE_SETUP_DIR"
-    chmod 600 "$OE_SETUP_DIR"/*
-    echo "open enventory: open the web page and choose the administrator (root) password"
-else
-    mariadb --protocol=socket -u root -e "DROP USER IF EXISTS oe_setup@localhost" >/dev/null 2>&1 || true
-    rm -rf "$OE_SETUP_DIR"
-fi
+# first use: administrator password not set yet -> single-use account for the browser page (tools/oe-setup-init.sh,
+# the same as the installation without Docker uses)
+/usr/local/bin/oe-setup-init www-data
 
 # Stop MariaDB cleanly when the container stops.
 trap 'mariadb-admin --protocol=socket -u root shutdown; exit 0' TERM INT

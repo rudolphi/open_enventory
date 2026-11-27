@@ -61,13 +61,13 @@ function ib_client() { // command line client of the database server of this ins
 function ib_web() {
 	$ports=array_unique(array(intval($_SERVER["SERVER_PORT"]??80),80));
 	foreach ($ports as $p) {
-		$url="http://127.0.0.1:".$p."/";
+		$url="http://127.0.0.1:".$p.oeSelfPath();
 		$body=@file_get_contents($url."index.php",false,stream_context_create(array("http" => array("timeout" => 5, "ignore_errors" => true))));
 		if ($body!==false && stripos($body,"enventory")!==false) {
 			return $url;
 		}
 	}
-	return "http://127.0.0.1:".intval($_SERVER["SERVER_PORT"]??80)."/";
+	return "http://127.0.0.1:".intval($_SERVER["SERVER_PORT"]??80).oeSelfPath();
 }
 function ib_conn() {
 	global $db_pw;

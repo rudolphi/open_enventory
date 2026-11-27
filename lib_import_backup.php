@@ -156,6 +156,13 @@ function oeImportAnalyse($file) {
 	return $info;
 }
 
+// path of open enventory on its web server ("/" or e.g. "/open-enventory/" when installed under a subpath):
+// the folder of the page that is running
+function oeSelfPath() {
+	$path=str_replace("\\","/",dirname($_SERVER["SCRIPT_NAME"]??"/"));
+	return rtrim($path,"/")."/";
+}
+
 function oeImportValidDbName($name) {
 	return (bool)preg_match('/^[A-Za-z0-9_]{1,64}$/',$name);
 }

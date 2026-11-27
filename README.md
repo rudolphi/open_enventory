@@ -9,6 +9,7 @@ Der erste Commit nach dem GitLab-README enthält das **unveränderte Original** 
 | Einsatz | Installation |
 |---|---|
 | Linux-Server für eine Arbeitsgruppe | [Linux-Installer mit Docker](#installation-auf-einem-linux-server). Für den Zugriff im Netz einen Webserver mit HTTPS vorschalten. |
+| Linux-Server ohne Docker (Ubuntu 24.04+, Debian 12+), z. B. neben anderen Webseiten | [Installation direkt auf dem Server](#installation-direkt-auf-einem-linux-server-ohne-docker). |
 | Eigener Rechner mit Docker (Linux, macOS oder Windows) | [Lokal mit Docker Compose starten](#lokal-mit-docker-compose-starten). |
 | Eigener Windows-Rechner ohne Docker | [Windows-Setup](#windows-ohne-docker-für-den-eigenen-rechner). |
 | Bestehende open-enventory-Installation | Die aktuelle Version separat installieren und anschließend die [Daten übernehmen](#alte-installation-übernehmen-z-b-xampp-oder-linux-mit-php-7). |
@@ -75,12 +76,32 @@ Derselbe Container wie auf dem Arbeitsplatzrechner. Der Installer fragt im Termi
 
 **Update:** `sudo sh install-docker-linux.sh update` erstellt zuerst ein Backup, holt `main` vom GitLab-Repository und baut den Container neu. **Status:** `sudo sh install-docker-linux.sh status`.
 
+## Installation direkt auf einem Linux-Server (ohne Docker)
+
+Für Ubuntu 24.04 oder neuer und Debian 12 oder neuer. Apache, PHP (8.2 oder neuer) und MariaDB kommen aus den Paketquellen der Distribution. Ein vorhandener Apache mit anderen Seiten und ein vorhandenes MariaDB werden mitbenutzt. Läuft nginx oder MySQL auf dem Server, verweist der Installer auf die Docker-Variante.
+
+```sh
+sudo git clone https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git /opt/open-enventory
+sudo sh /opt/open-enventory/install-native-linux.sh
+```
+
+Der Projektordner muss für den Webserver lesbar sein, also z. B. `/opt/open-enventory` statt eines Home-Verzeichnisses. Der Installer fragt nacheinander, Enter übernimmt jeweils den Vorschlag:
+
+1. **Pfad:** Vorschlag `/open-enventory`, also `http://<server>/open-enventory` neben den anderen Seiten des Servers. Mit `/` wird open enventory zur Hauptseite.
+2. **Zugriff:** `1` nur dieser Server (für einen HTTPS-Proxy), `2` lokales Netz (wird erkannt) oder `3` alle (Server hinter einer Firewall).
+3. **Vorschaubilder** für PDF- und TIFF-Anhänge (Ghostscript, Poppler, ImageMagick).
+4. **Nächtliche Sicherung** um 02:15 nach `backups/`.
+
+Nach einer Zusammenfassung installiert er die Pakete und übernimmt die PHP- und MariaDB-Einstellungen des Docker-Containers (`/etc/php/<Version>/*/conf.d/99-open-enventory.ini`, `/etc/mysql/mariadb.conf.d/99-open-enventory.cnf`). Außerdem schreibt er die Apache-Konfiguration `open-enventory.conf`. Danach öffnet man die angezeigte Adresse und legt das Administrator-Passwort fest, wie bei Docker. Bis dahin richtet `open-enventory-setup.service` die Einrichtungsseite bei jedem Start neu ein. Die Antworten liegen in `/etc/open-enventory/install.conf` (ohne Passwörter). Ein erneuter Aufruf des Installers ändert die Einstellungen, `--yes` übernimmt die bisherigen. Die Ausgabe bleibt kurz, Details stehen in `install.log`, bei einem Fehler zeigt der Installer den Weg dorthin.
+
+Weitere Befehle: `sudo sh install-native-linux.sh update` (Sicherung, `git pull`, Einstellungen neu anwenden), `status`, `backup` und `import DATEI` (siehe unten). Zurückspielen einer Sicherung: `gunzip -c backups/<Datei> | sudo mariadb -u root`. Für HTTPS z. B. `sudo apt install certbot python3-certbot-apache && sudo certbot --apache`.
+
 ## Alte Installation übernehmen (z. B. XAMPP oder Linux mit PHP 7)
 
 Die neue Installation läuft daneben, das alte System wird nur gelesen. Bis alles geprüft ist, kann man mit dem alten weiterarbeiten.
 
 1. **Auf dem alten Server exportieren:** `sh tools/migrate/oe-export.sh` (Skript hinüberkopieren). Es erzeugt *eine* Datei `open-enventory-export-….sql.gz` mit allen open-enventory-Datenbanken und den Passwort-Hashes der Benutzer. Ein `mysqldump` (`-A` oder `--databases`) oder ein phpMyAdmin-Export geht auch; fehlt darin die Systemdatenbank `mysql`, bekommen die Benutzer neue Passwörter, die am Ende angezeigt werden.
-2. **In der neuen Installation einspielen:** `sudo sh install-docker-linux.sh import DATEI` (macht vorher eine Sicherung; fragt, wenn es eine Datenbank gleichen Namens schon gibt) oder im Browser als root unter *Einstellungen → Datenmanagement → Datensicherung einspielen* (bis 64 MB). Nach der ersten Anmeldung führt open enventory selbst dorthin. `install-docker-linux.sh import` fragt nach dem Administrator-Passwort und speichert es nicht.
+2. **In der neuen Installation einspielen:** `sudo sh install-docker-linux.sh import DATEI` bzw. `install-native-linux.sh import DATEI` (macht vorher eine Sicherung; fragt, wenn es eine Datenbank gleichen Namens schon gibt) oder im Browser als root unter *Einstellungen → Datenmanagement → Datensicherung einspielen* (bis 64 MB). Nach der ersten Anmeldung führt open enventory selbst dorthin. `install-docker-linux.sh import` fragt nach dem Administrator-Passwort und speichert es nicht.
 
 Danach wird jede Datenbank automatisch repariert, mit open enventorys eigenen Funktionen: Anpassung an die aktuelle Version (`update.php`), Benutzer mit ihren Rechten und bisherigen Passwörtern, SMILES und Fingerprints für die Suche neu berechnet, Strukturbilder neu gezeichnet. Getestet von open enventory 2023-04-02 (PHP 7.4, MariaDB 10.3).
 
