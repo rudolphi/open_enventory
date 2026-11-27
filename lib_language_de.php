@@ -755,6 +755,8 @@ Das elektronische Inventarsystem zeigt Stoff- und Sicherheitsdaten aller Verbind
 	"add_ten_lines" => "10 Zeilen hinzufügen",
 	"source_entry" => "Vorlage",
 	"copyReaction" => "Reaktion kopieren",
+	"new_entry" => "Neuer Eintrag", 
+	"copy_entry" => "Kopieren", 
 	"copyReaction1" => "Reaktion",
 	"copyReaction2" => "kopieren",
 	"copy_realization_text" => "Durchf. kop.",

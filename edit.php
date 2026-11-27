@@ -602,7 +602,12 @@ if ($editMode) {
 		}
 		
 		if ($baseTable=="reaction") { // new entry for this LJ
-			$buttons_ro_other.="<td><a href=\"javascript:void getNewReaction()\" class=\"imgButtonSm\" id=\"buttons_add\"><img src=\"lib/".$table."_sm.png\" border=\"0\"".getTooltip("new").">+</a></td>";
+			if (oeThemeIsClassic()) {
+				$buttons_ro_other.="<td><a href=\"javascript:void getNewReaction()\" class=\"imgButtonSm\" id=\"buttons_add\"><img src=\"lib/".$table."_sm.png\" border=\"0\"".getTooltip("new").">+</a></td>";
+			}
+			else { // new skins: a sheet with plus and a label (the flask with + looked like "new chemical")
+				$buttons_ro_other.="<td><a href=\"javascript:void getNewReaction()\" class=\"imgButtonSm oe-labelled\" id=\"buttons_add\"><img src=\"lib/new_entry_sm.png\" border=\"0\"".getTooltip("new_entry")."><span>".s("new")."</span></a></td>";
+			}
 			if (arrCount($settings["include_in_auto_transfer"]??null)) {
 				$buttons_ro.=getEditButton("auto_trans");
 			}

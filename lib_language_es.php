@@ -509,6 +509,8 @@ El sistema de inventario electrónico muestra los datos físicos y de seguridad 
 	"completion_status_out" => "estado de finalización",
 	//~ "copy" => "copy",
 	"copyReaction" => "Copiar reacción",
+	"new_entry" => "Nueva entrada", 
+	"copy_entry" => "Copiar", 
 	"copyReaction1" => "Copiar reacción",
 	"copyReaction2" => "",
 	"copy_literature" => "lit.",

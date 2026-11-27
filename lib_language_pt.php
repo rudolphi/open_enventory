@@ -548,6 +548,8 @@ O sistema de inventário eletrônico apresenta dados físicos e de segurança de
 	//~ "copy" => "copiar",
 	"source_entry" => "Modelo",
 	"copyReaction" => "Copiar reação",
+	"new_entry" => "Nova entrada", 
+	"copy_entry" => "Copiar", 
 	"copyReaction1" => "Copiar reação",
 	"copyReaction2" => "",
 	"copy_literature" => "lit.",

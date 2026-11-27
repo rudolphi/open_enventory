@@ -674,6 +674,8 @@ System elektronicznego inwentarza wyświetla dane substancji i bezpieczeństwa w
 	"add_ten_lines" => "Dodaj 10 wierszy",
 	"source_entry" => "Szablon",
 	"copyReaction" => "Kopiuj reakcję",
+	"new_entry" => "Nowy wpis", 
+	"copy_entry" => "Kopiuj", 
 	"copyReaction1" => "Reakcja",
 	"copyReaction2" => "kopiuj",
 	"copy_realization_text" => "kop. przepr.",

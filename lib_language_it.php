@@ -546,6 +546,8 @@ Il sistema elettronico di inventario permette di accedere ai dati fisici ed alle
 	//~ "copy" => "copy",
 	"source_entry" => "Template - Modello",
 	"copyReaction" => "Copia reazione",
+	"new_entry" => "Nuova voce", 
+	"copy_entry" => "Copia", 
 	"copyReaction1" => "Copia reazione",
 	"copyReaction2" => "",
 	"copy_literature" => "lit.",

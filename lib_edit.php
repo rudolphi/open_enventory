@@ -99,7 +99,12 @@ function getEditButton($key) {
 	break;
 	case "copy_reaction":
 		$required_permissions=_lj_edit+_lj_edit_own;
-		$retval.="<a href=\"javascript:void copyReaction();\" class=\"imgButtonSm\"><nobr><img src=\"lib/reaction_sm.png\" border=\"0\"".getTooltip("copyReaction").">x</nobr></a>";
+		if (oeThemeIsClassic()) {
+			$retval.="<a href=\"javascript:void copyReaction();\" class=\"imgButtonSm\"><nobr><img src=\"lib/reaction_sm.png\" border=\"0\"".getTooltip("copyReaction").">x</nobr></a>";
+		}
+		else { // new skins: the usual copy symbol and a label (the flask with x looked like "delete")
+			$retval.="<a href=\"javascript:void copyReaction();\" class=\"imgButtonSm oe-labelled\"><img src=\"lib/copy_reaction_sm.png\" border=\"0\"".getTooltip("copyReaction")."><span>".s("copy_entry")."</span></a>";
+		}
 	break;
 	case "reaction_pdf":
 		$retval.="<a href=\"javascript:void showPDFMenu();\" class=\"imgButtonSm\"><img src=\"lib/report_download.png\" border=\"0\"".getTooltip("downloadPDF")."></a>";

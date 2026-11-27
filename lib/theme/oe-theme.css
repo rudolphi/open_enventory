@@ -169,6 +169,8 @@ a.imgButtonVsm:hover { padding: 1px 4px; }
 a.imgButton:focus-visible, a.imgButtonSm:focus-visible, a.imgButtonVsm:focus-visible { outline: 2px solid var(--select-blue); outline-offset: 1px; }
 a.buttonActive { border: 1px solid var(--select-blue) !important; padding: 3px 8px !important; background: var(--brand-mist) !important; }
 a.imgButtonSm img, img.imgButtonSm { height: 20px; }
+a.imgButtonSm.oe-labelled { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; } /* toolbar button with a text (new entry, copy) */
+a.imgButtonSm.oe-labelled span { font-size: 13px; }
 img.imgButtonSm { border: 1px solid var(--hairline); border-radius: var(--radius-sm); padding: 3px; background: var(--surface-raised); }
 
 /* ---------- Tables ---------- */
