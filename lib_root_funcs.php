@@ -596,6 +596,7 @@ function setupInitTables($db_name) { // requires root
 		setDBtype();
 		$g_settings=getDefaultGlobalSettings();
 		setGVar("settings",$g_settings);
+		setGVar("welcome_pending",1); // new database: the first login of root opens data management (main.php)
 	}
 	
 	$db_uid=getGVar("UID");

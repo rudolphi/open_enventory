@@ -1,6 +1,7 @@
-# Start:  docker compose up -d --build     then open http://localhost:8080 and log in as root
+# Start:  docker compose up -d --build     then open http://localhost:8080: the first time it asks for the
+#         administrator (root) password (chosen there, not stored anywhere)
 # Stop:   docker compose down               (the database stays in the oe-db volume)
-# Settings in .env: OE_ROOT_PASSWORD (required), OE_PORT (optional, default 127.0.0.1:8080 = only this computer;
+# Settings in .env (all optional): OE_PORT (optional, default 127.0.0.1:8080 = only this computer;
 # on a server keep it on 127.0.0.1 and put a web server with HTTPS in front, see README)
 services:
   open-enventory:
@@ -10,7 +11,7 @@ services:
     ports:
       - "${OE_PORT:-127.0.0.1:8080}:80"
     environment:
-      OE_ROOT_PASSWORD: ${OE_ROOT_PASSWORD:?set OE_ROOT_PASSWORD in .env}
+      OE_ROOT_PASSWORD: ${OE_ROOT_PASSWORD:-} # optional, only older installations: new ones set the password in the browser
       OE_LAN_CIDR: ${OE_LAN_CIDR:-}
     volumes:
       - oe-db:/var/lib/mysql

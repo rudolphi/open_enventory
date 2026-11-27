@@ -1,8 +1,12 @@
 #!/bin/sh
-# Starts MariaDB, gives root the password from OE_ROOT_PASSWORD on first start, then runs Apache in the foreground.
+# Starts MariaDB, then runs Apache in the foreground.
+# The administrator (root) password is set by the user in the browser on first use (setup.php), it is not stored
+# anywhere: until then a single-use account exists, its secret only inside the container (/run/oe-setup).
+# root always logs in through the socket inside the container as well (backups, export, maintenance).
+# Older installations with OE_ROOT_PASSWORD in .env: that password is set on the first start, as before.
 set -e
 
-: "${OE_ROOT_PASSWORD:?Set OE_ROOT_PASSWORD (see .env)}"
+OE_SETUP_DIR=/run/oe-setup
 
 if [ -n "${OE_LAN_CIDR:-}" ]; then
     case "$OE_LAN_CIDR" in
@@ -35,13 +39,38 @@ until mariadb-admin --protocol=socket ping >/dev/null 2>&1; do
     sleep 1
 done
 
-if [ "$first_start" = 1 ]; then
-    # open enventory logs in as root with a password; keep socket login for maintenance inside the container.
+if [ "$first_start" = 1 ] && [ -n "${OE_ROOT_PASSWORD:-}" ]; then
+    # older installations: password from .env; keep socket login for maintenance inside the container.
     mariadb --protocol=socket -u root <<SQL
 ALTER USER root@localhost IDENTIFIED VIA mysql_native_password USING PASSWORD('${OE_ROOT_PASSWORD}') OR unix_socket;
 FLUSH PRIVILEGES;
 SQL
     echo "MariaDB initialised; log in to open enventory as root."
+fi
+
+# administrator password set? (root has a password hash besides the socket login)
+root_has_password=$(mariadb --protocol=socket -u root -N -e "SELECT COUNT(*) FROM mysql.global_priv WHERE User='root' AND Host='localhost' AND Priv LIKE '%\"authentication_string\":\"*%'")
+if [ "$root_has_password" = 0 ]; then
+    # first use: a single-use account that may set root's password, its secret only in /run (container memory),
+    # readable by the web server; whoever opens the page first chooses the password (as WordPress or Nextcloud
+    # do), setup.php then removes account and secret
+    secret=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+    mariadb --protocol=socket -u root <<SQL
+DROP USER IF EXISTS oe_setup@localhost;
+CREATE USER oe_setup@localhost IDENTIFIED BY '${secret}';
+GRANT CREATE USER ON *.* TO oe_setup@localhost;
+FLUSH PRIVILEGES;
+SQL
+    rm -rf "$OE_SETUP_DIR"
+    mkdir -p "$OE_SETUP_DIR"
+    printf '%s' "$secret" > "$OE_SETUP_DIR/secret"
+    chown -R www-data:www-data "$OE_SETUP_DIR"
+    chmod 700 "$OE_SETUP_DIR"
+    chmod 600 "$OE_SETUP_DIR"/*
+    echo "open enventory: open the web page and choose the administrator (root) password"
+else
+    mariadb --protocol=socket -u root -e "DROP USER IF EXISTS oe_setup@localhost" >/dev/null 2>&1 || true
+    rm -rf "$OE_SETUP_DIR"
 fi
 
 # Stop MariaDB cleanly when the container stops.

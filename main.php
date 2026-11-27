@@ -37,6 +37,9 @@ case "fix_structures":
 break;
 default:
 	$frame_url="list.php?table=message_in&query=&dbs=-1&".getSelfRef(array("cached_query","dbs","~script~","table"));
+	if ($db_user==ROOT && getGVar("welcome_pending")) { // new database: data management first (import, sample data, ...)
+		$frame_url="data_management.php?welcome=1&".getSelfRef(array("cached_query","dbs","~script~","table"));
+	}
 }
 
 echo "<title>".s("list_of_chemicals_title")." ".$g_settings["organisation_name"]."

@@ -20,8 +20,8 @@
 #   --yes            do not ask (installs missing Docker packages on Ubuntu)
 #
 # Uses the local open enventory source folder and offers to install missing packages through APT on Ubuntu.
-# Creates .env with a random database root password if needed, builds the container with fresh
-# package metadata, starts it and prints how to log in.
+# No password is generated or stored: on the first visit of the web page the administrator chooses the root
+# password in the browser. Builds the container with fresh package metadata and starts it.
 set -eu
 
 REPO_HTTPS="https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git"
@@ -109,14 +109,6 @@ compose() { (cd "$dir" && docker compose "$@"); }
 build_and_start() {
 	compose build --pull --no-cache
 	compose up -d --no-build
-}
-
-random_password() {
-	if command -v openssl >/dev/null 2>&1; then
-		openssl rand -hex 20
-	else
-		head -c 20 /dev/urandom | od -An -tx1 | tr -d ' \n'
-	fi
 }
 
 set_env() { # set_env KEY VALUE in .env, keep everything else
@@ -212,12 +204,6 @@ do_install() {
 	umask 077
 	touch "$dir/.env"
 	chmod 600 "$dir/.env"
-	if [ -z "$(env_value OE_ROOT_PASSWORD)" ]; then
-		set_env OE_ROOT_PASSWORD "$(random_password)"
-		say "new database root password written to $dir/.env"
-	else
-		say "keeping the existing root password"
-	fi
 	if [ -n "$port" ]; then
 		if [ -n "$lan_cidr" ]; then
 			set_env OE_LAN_CIDR "$lan_cidr"
@@ -248,31 +234,21 @@ do_install() {
 	[ -z "$lan_now" ] || where="http://$port_now (allowed subnet: $lan_now)"
 	step "done"
 	say "open enventory is running: $where"
-	say "log in:   database storage, user root, password: $(env_value OE_ROOT_PASSWORD)"
-	say "          (stored in $dir/.env, readable by root only)"
-	say "then:     create users and lab journals in open enventory"
+	if compose exec -T open-enventory test -f /run/oe-setup/secret; then
+		say "now:      open the address in a browser and choose the administrator (root) password"
+		say "          (not stored anywhere); after the first login data management opens"
+		say "          (take over an old installation, sample data, ...)"
+	else
+		say "log in:   database storage, user root, with the administrator password"
+	fi
 	case "$port_now" in
 		127.0.0.1:*|localhost:*) say "from other computers: put nginx/Apache with HTTPS in front (README, \"Installation auf einem Linux-Server\")" ;;
 		*) say "WARNING: reachable from the network without HTTPS; passwords travel unencrypted. Better: --port 127.0.0.1:8080 and HTTPS in front." ;;
 	esac
 	[ "$backup_cron" = 1 ] || say "backups:  sudo sh $dir/install-docker-linux.sh backup, or nightly with --backup-cron"
 	say "update:   sudo sh $dir/install-docker-linux.sh update"
-	say "import:   sudo sh $dir/install-docker-linux.sh import FILE   (database of an old installation)"
-
-	# an old installation to take over? (only when someone is at the keyboard)
-	if [ "$assume_yes" = 0 ] && [ -r /dev/tty ] && ask "Take over the database of an old open enventory installation now?"; then
-		step "taking over an old installation"
-		say "1. On the OLD server, export the data (only reads, changes nothing there). Copy the script over and run it:"
-		say "     scp $dir/tools/migrate/oe-export.sh OLD-SERVER:"
-		say "     ssh OLD-SERVER 'sudo sh oe-export.sh'      -> open-enventory-export-....sql.gz"
-		say "   A dump made with mysqldump (-A or --databases) or a phpMyAdmin export works as well; users then"
-		say "   only keep their passwords if the dump contains the system database mysql."
-		say "2. Copy that file to this server, e.g.  scp OLD-SERVER:open-enventory-export-*.sql.gz /tmp/"
-		say "   Tables (containers as CSV/tab-separated) are imported later in open enventory: as root, Settings > Import."
-		printf 'Path of the file on this server (empty = later with "install-docker-linux.sh import FILE"): ' > /dev/tty
-		read -r import_file < /dev/tty || import_file=""
-		if [ -n "$import_file" ]; then do_import; fi
-	fi
+	say "import:   in the browser as root (Datenmanagement), or for large files:"
+	say "          sudo sh $dir/install-docker-linux.sh import FILE   (export of an old installation: tools/migrate/oe-export.sh)"
 }
 
 ask_text() { # ask_text QUESTION -> answer on stdout
@@ -287,6 +263,21 @@ do_import() {
 	[ -f "$import_file" ] || die "file not found: $import_file"
 	check_docker
 	wait_ready
+	if compose exec -T open-enventory test -f /run/oe-setup/secret; then
+		die "open open enventory in the browser and set the administrator password first"
+	fi
+	# the repair logs in as root: the administrator password is asked here and not stored
+	# (older installations: OE_ROOT_PASSWORD from .env; scripts: OE_DB_PASSWORD in the environment)
+	db_password="${OE_DB_PASSWORD:-$(env_value OE_ROOT_PASSWORD)}"
+	if [ -z "$db_password" ]; then
+		[ -r /dev/tty ] || die "the administrator password is needed: OE_DB_PASSWORD=... sh install-docker-linux.sh import FILE"
+		printf 'Administrator (root) password of open enventory: ' > /dev/tty
+		stty -echo < /dev/tty 2>/dev/null || true
+		read -r db_password < /dev/tty || db_password=""
+		stty echo < /dev/tty 2>/dev/null || true
+		printf '\n' > /dev/tty
+		[ -n "$db_password" ] || die "no password given"
+	fi
 	step "backup of this installation before the import"
 	backup_now
 	step "import of $import_file"
@@ -296,7 +287,7 @@ do_import() {
 	while :; do
 		set +e
 		# shellcheck disable=SC2086
-		compose exec -T open-enventory php /var/www/tools/migrate/oe-import.php "$tmp" --web http://localhost/ $opts
+		compose exec -T -e OE_DB_PASSWORD="$db_password" open-enventory php /var/www/tools/migrate/oe-import.php "$tmp" --web http://localhost/ $opts
 		code=$?
 		set -e
 		case "$code" in

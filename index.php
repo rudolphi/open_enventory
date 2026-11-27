@@ -23,6 +23,12 @@ along with open enventory.  If not, see <http://www.gnu.org/licenses/>.
 // Umleitungsseite zur Vermeidung von POSTDATA-Refreshs
 error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED); // E_STRICT is deprecated itself since PHP 8.4; deprecations would fill the log
 
+// first use: the administrator password is not set yet (docker/entrypoint.sh, oe.ps1) - set it first
+if (is_file((getenv("OE_SETUP_DIR")?:"/run/oe-setup")."/secret")) {
+	header("Location: setup.php");
+	exit();
+}
+
 require_once "lib_global_funcs.php";
 require_once "lib_constants.php";
 require_once "lib_formatting.php";

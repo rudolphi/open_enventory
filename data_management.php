@@ -216,6 +216,17 @@ if ($res=mysqli_query($db,"SELECT person_id, CONCAT(IFNULL(last_name,''),', ',IF
 $opts=function ($rows) { $o=""; foreach ($rows as $r) { $o.="<option value=\"".intval($r[0])."\">".dm_h($r[1])."</option>"; } return $o; };
 $dbOpts=""; foreach ($databases as $d) { $dbOpts.="<option".($d==$db_name?" selected":"").">".dm_h($d)."</option>"; }
 
+// first login into a new database (main.php): a word of welcome and the choices
+if (!empty($_REQUEST["welcome"]) && getGVar("welcome_pending")) {
+	setGVar("welcome_pending",0);
+	echo "<div class=\"dm-card\" style=\"margin-bottom:14px\"><h3>".$t("Willkommen bei open enventory","Welcome to open enventory")."</h3><p>".
+		$t("Die Datenbank <b>".dm_h($db_name)."</b> ist angelegt. Wie möchten Sie anfangen?","The database <b>".dm_h($db_name)."</b> is ready. How would you like to start?")."</p><ul>".
+		"<li>".$t("<b>Daten übernehmen</b> aus einer alten Installation: unten unter Import, „".dm_h(s("import_backup"))."“.","<b>Take over data</b> from an old installation: below under Import, \"".dm_h(s("import_backup"))."\".")."</li>".
+		"<li>".$t("<b>Ausprobieren</b> mit der Beispieldatenbank: unten unter Beispieldaten.","<b>Try it out</b> with the sample database: below under sample data.")."</li>".
+		"<li>".$t("<b>Neu beginnen:</b> unter Einstellungen → Benutzer die Mitarbeiter anlegen, dann Laborjournale und Lager.","<b>Start fresh:</b> create the coworkers under Settings → Users, then lab journals and storages.")."</li>".
+		"</ul><p><small>".$t("Diese Seite ist jederzeit über „".dm_h(s("data_management"))."“ in der Kopfzeile erreichbar.","This page is always available through \"".dm_h(s("data_management"))."\" in the top bar.")."</small></p></div>";
+}
+
 echo "<div class=\"dm-grid\">
 <div class=\"dm-card\" id=\"dm-import\"><h3>".$t("Import","Import")."</h3>
 <p><a href=\"import_backup.php?".dm_h(getSelfRef(array("~script~")))."\">".s("import_backup")."</a><br><small>".$t("Datenbank einer alten Installation (Export, mysqldump, phpMyAdmin) übernehmen, mit Reparatur und den Passwörtern der Benutzer.",

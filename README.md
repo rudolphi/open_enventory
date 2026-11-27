@@ -19,15 +19,12 @@ Die Docker-Installation verwendet die open-enventory-Dateien aus deinem lokalen 
 
 Voraussetzung: Docker Desktop (Windows/Mac) oder Docker (Linux).
 
-1. Im Ordner eine Datei `.env` anlegen mit einem Root-Passwort für die Datenbank:
-   ```
-   OE_ROOT_PASSWORD=ein-sicheres-passwort
-   ```
-2. Starten:
+1. Starten:
    ```
    docker compose up -d --build
    ```
-3. Im Browser **http://localhost:8080** öffnen, Datenbank `storage`, Benutzer `root`, Passwort aus `.env`. Beim ersten Anmelden legt open enventory die Datenbank an.
+2. Im Browser **http://localhost:8080** öffnen. Beim ersten Aufruf legt man das Passwort für den Administrator (`root`) fest, zweimal eingeben. Es wird nirgends gespeichert.
+3. Mit Datenbank `storage`, Benutzer `root` und diesem Passwort anmelden. Die erste Anmeldung legt die Datenbank an und öffnet das **Datenmanagement**: Daten einer alten Installation übernehmen, Beispieldaten anlegen oder neu beginnen.
 
 Apache, PHP 8.5 und MariaDB laufen zusammen in einem Container (Ubuntu; open enventorys Benutzer sind MySQL-Konten `user@localhost`). Die Datenbank liegt im Docker-Volume `oe-db` und bleibt beim Neustart erhalten. Die Seite ist nur vom eigenen Rechner aus erreichbar.
 
@@ -37,7 +34,7 @@ Apache, PHP 8.5 und MariaDB laufen zusammen in einem Container (Ubuntu; open env
 
 Derselbe Container wie auf dem Arbeitsplatzrechner. Der Installer fragt im Terminal nach lokalem Zugriff oder Zugriff aus dem LAN.
 
-1. Das Repository klonen und `install-docker-linux.sh` aus dem Checkout starten. Auf Ubuntu kann das Skript die fehlenden Docker-Pakete (`docker.io` und `docker-compose-v2`) über die bereits konfigurierten APT-Quellen installieren. Auf anderen Linux-Distributionen müssen Docker Engine und Compose v2 bereits vorhanden sein. Das Skript legt bei Bedarf `.env` mit einem zufälligen Datenbank-Root-Passwort an und zeigt nach dem Start Adresse und Passwort an.
+1. Das Repository klonen und `install-docker-linux.sh` aus dem Checkout starten. Auf Ubuntu kann das Skript die fehlenden Docker-Pakete (`docker.io` und `docker-compose-v2`) über die bereits konfigurierten APT-Quellen installieren. Auf anderen Linux-Distributionen müssen Docker Engine und Compose v2 bereits vorhanden sein. Ein Passwort wird nicht erzeugt: Nach dem Start zeigt das Skript die Adresse, beim ersten Aufruf im Browser legt man das Administrator-Passwort selbst fest.
    ```sh
    git clone https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git
    cd open-enventory
@@ -72,7 +69,7 @@ Derselbe Container wie auf dem Arbeitsplatzrechner. Der Installer fragt im Termi
        }
    }
    ```
-3. Im Browser `https://<server>/` öffnen, als `root` anmelden (Passwort steht am Ende der Installation und in `.env`), Benutzer und Laborjournale anlegen.
+3. Im Browser `https://<server>/` öffnen und gleich nach der Installation das Administrator-Passwort (`root`) festlegen, zweimal eingeben. Es wird nirgends gespeichert; wer die Seite zuerst öffnet, legt es fest. Danach als `root` anmelden: Die erste Anmeldung öffnet das **Datenmanagement** (alte Installation übernehmen, Beispieldaten, neu beginnen).
 
 **Backup:** `sudo sh install-docker-linux.sh backup` (oder `tools/backup.sh`) sichert alle Datenbanken samt der Benutzerkonten nach `backups/open-enventory-<Datum>.sql.gz`; nachts automatisch mit `--backup-cron`. Den Ordner `backups/` zusätzlich auf einen anderen Rechner sichern. Zurückspielen: `gunzip -c backups/<Datei> | docker compose exec -T open-enventory mariadb -u root`.
 
@@ -83,7 +80,7 @@ Derselbe Container wie auf dem Arbeitsplatzrechner. Der Installer fragt im Termi
 Die neue Installation läuft daneben, das alte System wird nur gelesen. Bis alles geprüft ist, kann man mit dem alten weiterarbeiten.
 
 1. **Auf dem alten Server exportieren:** `sh tools/migrate/oe-export.sh` (Skript hinüberkopieren). Es erzeugt *eine* Datei `open-enventory-export-….sql.gz` mit allen open-enventory-Datenbanken und den Passwort-Hashes der Benutzer. Ein `mysqldump` (`-A` oder `--databases`) oder ein phpMyAdmin-Export geht auch; fehlt darin die Systemdatenbank `mysql`, bekommen die Benutzer neue Passwörter, die am Ende angezeigt werden.
-2. **In der neuen Installation einspielen:** `sudo sh install-docker-linux.sh import DATEI` (macht vorher eine Sicherung; fragt, wenn es eine Datenbank gleichen Namens schon gibt) oder im Browser als root unter *Einstellungen → Datenmanagement → Datensicherung einspielen* (bis 64 MB). Der Installer fragt am Ende der Installation auch selbst danach.
+2. **In der neuen Installation einspielen:** `sudo sh install-docker-linux.sh import DATEI` (macht vorher eine Sicherung; fragt, wenn es eine Datenbank gleichen Namens schon gibt) oder im Browser als root unter *Einstellungen → Datenmanagement → Datensicherung einspielen* (bis 64 MB). Nach der ersten Anmeldung führt open enventory selbst dorthin. `install-docker-linux.sh import` fragt nach dem Administrator-Passwort und speichert es nicht.
 
 Danach wird jede Datenbank automatisch repariert, mit open enventorys eigenen Funktionen: Anpassung an die aktuelle Version (`update.php`), Benutzer mit ihren Rechten und bisherigen Passwörtern, SMILES und Fingerprints für die Suche neu berechnet, Strukturbilder neu gezeichnet. Getestet von open enventory 2023-04-02 (PHP 7.4, MariaDB 10.3).
 
