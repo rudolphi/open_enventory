@@ -99,7 +99,7 @@ if (count($res)) { // in eigener Datenbank etwas gefunden
 	showGroup("molecule_pl",2).
 	outputList($res,$fields,array("separatorField" => "db_id", "noButtons" => true, "output_type" => "html", ));
 	
-	if ($cache["filter_obj"]["crits"][0]=="smiles_stereo") {
+	if (($cache["filter_obj"]["crits"][0]??"")=="smiles_stereo") {
 		$a=0;
 		do {
 			if (!empty($res[$a]["cas_nr"])) {
@@ -143,8 +143,8 @@ if (capabilities & 1) {
 }
 
 // extern nach CAS suchen
-if (!$from_molecule_cache && $molecule_cache["filter_obj"]["crits"][0]=="smiles_stereo" && !$casFoundInOwn) { // dont search structure we have
-	$ext_result=getCASfromStr($molecule_cache["filter_obj"]["vals"][0][1]);
+if (!$from_molecule_cache && ($molecule_cache["filter_obj"]["crits"][0]??"")=="smiles_stereo" && !$casFoundInOwn) { // dont search structure we have
+	$ext_result=getCASfromStr($molecule_cache["filter_obj"]["vals"][0][1]??"");
 	if (!isEmptyStr($ext_result["cas_nr"])) {
 		echo s("has_cas1a")."<a href=\"".$suppliers[$ext_result["supplierCode"]]->getDetailPageURL($ext_result["catNo"])."\" target=\"_blank\">".$suppliers[$ext_result["supplierCode"]]->getSupplierLogo()."</a>".s("has_cas1b").($ext_result["molecule_name"]??"").s("has_cas1c").$ext_result["cas_nr"].s("has_cas2")."<br/>";
 		$molecule_cache["filter_obj"]["crits"][0]="cas_nr";
@@ -155,7 +155,7 @@ if (!$from_molecule_cache && $molecule_cache["filter_obj"]["crits"][0]=="smiles_
 		echo s("no_cas")."<br/>";
 	}
 }
-if (!isEmptyStr($_REQUEST["supplier"])) {
+if (!isEmptyStr($_REQUEST["supplier"]??"")) {
 	$molecule_cache["supplier"]=$_REQUEST["supplier"];
 }
 

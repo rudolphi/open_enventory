@@ -73,7 +73,7 @@ function showCommonButtons() {
 	global $db_name,$g_settings;
 	showSideLink(array("url" => "javascript:searchExt(0)","text" => s("src_emolecules")));
 	showSideLink(array("url" => "javascript:searchExt(1)","text" => s("src_chemie_de")));
-	showSideLink(array("url" => "http://riodb01.ibase.aist.go.jp/sdbs/cgi-bin/cre_index.cgi?lang=eng","text" => "SDBS", "target" => "_blank"));
+	showSideLink(array("url" => "https://sdbs.db.aist.go.jp/SearchInformation.aspx","text" => "SDBS", "target" => "_blank"));
 	if (is_array($g_settings["links_in_sidenav"]??null)) foreach ($g_settings["links_in_sidenav"] as $link) { // custom buttons from global settings
 		showSideLink($link);
 	}

@@ -756,7 +756,7 @@ loadJS(arr_merge($common_libs,array("message.js")),"lib/").
 loadJS(array("static.js.php","dynamic.js.php"));
 			
 			if ($page_type!="async") { // performance tuning
-				echo "<link rel=\"stylesheet\" href=\"ChemDoodle/ChemDoodleWeb.css\" type=\"text/css\">";
+				echo "<link rel=\"stylesheet\" href=\"ChemDoodle/install/ChemDoodleWeb.css\" type=\"text/css\">";
 				echo "<link rel=\"shortcut icon\" type=\"image/x-icon\" href=\"favicon.ico\" />";
 			}
 			
