@@ -5,6 +5,12 @@
 #   sudo sh install.sh update           backup, get the new version, restart
 #   sudo sh install.sh status           is it running?
 #   sudo sh install.sh backup           database backup into backups/
+#   sudo sh install.sh import FILE      take over the database of an old installation (export of
+#                                       tools/migrate/oe-export.sh, or a mysqldump / phpMyAdmin dump);
+#                                       backup first, then import and repair (update, users, structures)
+#
+# Options (import): --replace (replace a database of the same name), --target NAME (dump without
+#   database name), --db NAME (only this database from the file)
 #
 # Options (install):
 #   --dir DIR        installation folder (default /srv/open-enventory, or the checkout this script is in)
@@ -28,6 +34,8 @@ port=""
 repo="$REPO_DEFAULT"
 assume_yes=0
 backup_cron=0
+import_file=""
+import_opts=""
 
 say() { printf '%s\n' "$*"; }
 step() { printf '\n==> %s\n' "$*"; }
@@ -45,12 +53,15 @@ ask() {
 while [ $# -gt 0 ]; do
 	case "$1" in
 		install|update|status|backup) cmd="$1" ;;
+		import) cmd="import"; if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then import_file="$2"; shift; fi ;;
+		--replace) import_opts="$import_opts --replace" ;;
+		--target|--db) [ $# -ge 2 ] || die "$1 needs a database name"; import_opts="$import_opts $1 $2"; shift ;;
 		--dir) [ $# -ge 2 ] || die "--dir needs a folder"; dir="$2"; shift ;;
 		--port) [ $# -ge 2 ] || die "--port needs a value, e.g. 127.0.0.1:8080"; port="$2"; shift ;;
 		--repo) [ $# -ge 2 ] || die "--repo needs a URL"; repo="$2"; shift ;;
 		--backup-cron) backup_cron=1 ;;
 		--yes|-y) assume_yes=1 ;;
-		-h|--help) sed -n '2,20s/^# \{0,1\}//p' "$0" 2>/dev/null || say "see the comment at the top of install.sh"; exit 0 ;;
+		-h|--help) sed -n '2,26s/^# \{0,1\}//p' "$0" 2>/dev/null || say "see the comment at the top of install.sh"; exit 0 ;;
 		*) die "unknown argument: $1 (see --help)" ;;
 	esac
 	shift
@@ -219,6 +230,65 @@ do_install() {
 	esac
 	[ "$backup_cron" = 1 ] || say "backups:  sudo sh $dir/install.sh backup, or nightly with --backup-cron"
 	say "update:   sudo sh $dir/install.sh update"
+	say "import:   sudo sh $dir/install.sh import FILE   (database of an old installation)"
+
+	# an old installation to take over? (only when someone is at the keyboard)
+	if [ "$assume_yes" = 0 ] && [ -r /dev/tty ] && ask "Take over the database of an old open enventory installation now?"; then
+		step "taking over an old installation"
+		say "1. On the OLD server, export the data (only reads, changes nothing there). Copy the script over and run it:"
+		say "     scp $dir/tools/migrate/oe-export.sh OLD-SERVER:"
+		say "     ssh OLD-SERVER 'sudo sh oe-export.sh'      -> open-enventory-export-....sql.gz"
+		say "   A dump made with mysqldump (-A or --databases) or a phpMyAdmin export works as well; users then"
+		say "   only keep their passwords if the dump contains the system database mysql."
+		say "2. Copy that file to this server, e.g.  scp OLD-SERVER:open-enventory-export-*.sql.gz /tmp/"
+		say "   Tables (containers as CSV/tab-separated) are imported later in open enventory: as root, Settings > Import."
+		printf 'Path of the file on this server (empty = later with "install.sh import FILE"): ' > /dev/tty
+		read -r import_file < /dev/tty || import_file=""
+		if [ -n "$import_file" ]; then do_import; fi
+	fi
+}
+
+ask_text() { # ask_text QUESTION -> answer on stdout
+	printf '%s ' "$1" > /dev/tty
+	read -r reply < /dev/tty || reply=""
+	printf '%s' "$reply"
+}
+
+do_import() {
+	[ -f "$dir/compose.yaml" ] || die "no installation in $dir (use --dir)"
+	[ -n "$import_file" ] || die "which file? sudo sh install.sh import FILE"
+	[ -f "$import_file" ] || die "file not found: $import_file"
+	check_docker
+	wait_ready
+	step "backup of this installation before the import"
+	backup_now
+	step "import of $import_file"
+	tmp="/tmp/oe-import-$$.$(basename "$import_file" | sed 's/.*\.gz$/sql.gz/; s/.*\.sql$/sql/')"
+	compose cp "$import_file" "open-enventory:$tmp" >/dev/null
+	opts="$import_opts"
+	while :; do
+		set +e
+		# shellcheck disable=SC2086
+		compose exec -T open-enventory php /var/www/tools/migrate/oe-import.php "$tmp" --web http://localhost/ $opts
+		code=$?
+		set -e
+		case "$code" in
+			3)
+				if ask "Replace the existing database of that name? (the backup above keeps the current state)"; then
+					opts="$opts --replace"; continue
+				fi ;;
+			5)
+				if [ "$assume_yes" = 0 ] && [ -r /dev/tty ]; then
+					name=$(ask_text "The file holds one database without name. Name for it here (letters, digits, _):")
+					[ -n "$name" ] && { opts="$opts --target $name"; continue; }
+				fi ;;
+		esac
+		break
+	done
+	compose exec -T open-enventory rm -f "$tmp" || true
+	[ "$code" = 0 ] || die "import not completed (exit code $code); this installation is unchanged or restorable from the backup above"
+	say ""
+	say "Done. Users log in with their old passwords (new ones are listed above, if any)."
 }
 
 do_update() {
@@ -254,4 +324,5 @@ case "$cmd" in
 	update) do_update ;;
 	status) do_status ;;
 	backup) [ -f "$dir/compose.yaml" ] || die "no installation in $dir (use --dir)"; backup_now ;;
+	import) do_import ;;
 esac

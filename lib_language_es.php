@@ -755,6 +755,10 @@ El sistema de inventario electrónico muestra los datos físicos y de seguridad 
 	"borrowed" => "Productos químicos prestados", 
 	"autoclose_note" => "La sesión ha expirado. Por favor, conéctese para continuar.",
 	"refresh_user" => "Refrescar usuarios",
+	"import_backup" => "Importar copia de seguridad",
+	"data_management" => "Gestión de datos",
+	"remove_from_enventory" => "Eliminar de open enventory",
+	"back_to_search" => "Volver a la búsqueda",
 	"refresh_user_complete" => "Usuarios recién creados.",
 	"show_db_beauty_name" => "de la base de datos",
 	

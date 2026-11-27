@@ -885,6 +885,10 @@ Das elektronische Inventarsystem zeigt Stoff- und Sicherheitsdaten aller Verbind
 	"borrowed" => "Ausgeliehene Gebinde", 
 	"autoclose_note" => "Die Sitzung ist abgelaufen. Bitte loggen Sie sich hier ein, um die Arbeit fortzusetzen.",
 	"refresh_user" => "Benutzer neu schreiben",
+	"import_backup" => "Datensicherung einspielen",
+	"data_management" => "Datenmanagement",
+	"remove_from_enventory" => "Aus open enventory entfernen",
+	"back_to_search" => "Zurück zur Suche",
 	"refresh_user_complete" => "Benutzer neu geschrieben.",
 	"show_db_beauty_name" => "aus Datenbank",
 	

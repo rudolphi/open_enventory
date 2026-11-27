@@ -96,16 +96,23 @@ function oeThemeCss($sidenav = false) {
 	return $css;
 }
 
-// <select> for the top bar; changing it stores the cookie and reloads the whole frameset.
-function oeThemeSelect() {
+// <select> for the skin; changing it stores the cookie and reloads the whole frameset.
+function oeThemeSelect($visibleLabel = false) {
 	$current = oeCurrentTheme();
 	$options = "";
 	foreach (oeThemes() as $id => $theme) {
 		$options .= "<option value=\"".$id."\"".($id == $current ? " selected" : "").">".htmlspecialchars($theme["label"])."</option>";
 	}
-	return "<label class=\"oe-theme-select\" title=\"Skin\"><span class=\"oe-sr\">Skin</span>".
+	return "<label class=\"oe-theme-select\" title=\"Skin\">".($visibleLabel ? "<span class=\"oe-theme-label\" style=\"font-weight:600;margin-right:8px\">Skin</span>" : "<span class=\"oe-sr\">Skin</span>").
 		"<select onchange=\"document.cookie='".OE_THEME_COOKIE."='+this.value+';path=/;max-age=31536000;SameSite=Lax';top.location.reload();\">".
 		$options."</select></label>";
+}
+
+// the skin choice in the settings menus of the side bar (inventory and lab journal);
+// inline styles: readable on the blue classic side bar as well
+function oeThemeSideBlock() {
+	return "<div class=\"oe-theme-side\" style=\"margin:8px 4px 10px;padding:6px 8px;background:#fff;color:#000;border-radius:6px;font-size:13px\">".
+		oeThemeSelect(true)."</div>\n";
 }
 
 // "Edukt hinzufügen" / "Add reactant" -> "Edukt" / "reactant": the button shows a plus anyway (modern skins only)

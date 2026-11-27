@@ -111,6 +111,10 @@ Copy-Item (Join-Path $pear.FullName "LICENSE*") "$Stage\pear\" -ErrorAction Sile
 
 Step "open enventory"
 Copy-Tree $AppSrc "$Stage\htdocs"
+# next to htdocs, as in the container (/var/www/tools): import/export, sample database, redrawing of images
+New-Item -ItemType Directory "$Stage\tools\migrate" -Force | Out-Null
+Copy-Item (Join-Path $Root "tools\regenerate_reaction_images.php") "$Stage\tools\"
+Copy-Item (Join-Path $Root "tools\migrate\*") "$Stage\tools\migrate\"
 
 Step "runtime and configuration"
 New-Item -ItemType Directory "$Stage\config" -Force | Out-Null

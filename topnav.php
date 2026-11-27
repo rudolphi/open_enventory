@@ -38,6 +38,12 @@ if (!oeThemeIsClassic()) {
 	exit();
 }
 
+// main page that opens together with the settings menu: root the global settings, everyone else their own
+function oeSettingsMainUrl($params) {
+	global $db_user;
+	return ($db_user==ROOT?"g_settings.php?":"settings.php?").$params;
+}
+
 // One slim toolbar (VectorMol 2 style). Same links, permissions and selection counter as the classic bar below.
 function showModernTopnav() {
 	global $permissions,$g_settings,$db_user,$db_server,$db_name,$other_db_data;
@@ -46,29 +52,58 @@ function showModernTopnav() {
 		return "<a class=\"oe-nav\" href=\"".$url."\" target=\"".$target."\"".$extra.">".oeInlineIcon($icon)."<span>".$text."</span></a>";
 	};
 
+	// Every tab sets both frames: the side bar (a menu, or a title with back arrow) and the main page; before that the
+	// current state is remembered (oeNav), the back arrow in the side bar restores it (sidenav.php oeSideBack).
+	// "Suchen" brings back the search as it was (side bar and result list), see oeGoHome.
+	// Switching between inventory, lab journal and literature reloads everything and stays a plain link.
+	$tab=function ($sideUrl,$mainUrl,$icon,$text) use ($link) {
+		return $link($mainUrl?:$sideUrl,$icon,$text,$mainUrl?"mainpage":"sidenav",
+			" onclick=\"return oeNav(".htmlspecialchars(json_encode($sideUrl),ENT_QUOTES).",".htmlspecialchars(json_encode($mainUrl),ENT_QUOTES).");\"");
+	};
+	$home=function ($sideUrl) use ($link) {
+		return $link($sideUrl,"search",s("search_menu"),"sidenav"," onclick=\"return oeGoHome(".htmlspecialchars(json_encode($sideUrl),ENT_QUOTES).");\"");
+	};
+	// side bar of a tab that is mainly a page on the right: title with back arrow (sidenav.php desired_action=section)
+	$section=function ($key,$params,$homeUrl) {
+		return "sidenav.php?desired_action=section&section=".$key."&home=".urlencode($homeUrl)."&".$params;
+	};
+
 	if (($_REQUEST["mode"]??null)=="lj") { // lab journal (lj_main.php): the links of its side panel
 		$params=getSelfRef(array("~script~","table","mode","no_cache","cached_query"));
-		$items=$link("sidenav.php?desired_action=lab_journal&table=reaction&".$params,"search",s("search_menu"),"sidenav");
+		$homeUrl="sidenav.php?desired_action=lab_journal&table=reaction&".$params;
+		$items=$home($homeUrl);
 		if ($permissions & _chemical_read) {
 			$items.=$link("main.php?".$params,"chemical_storage_sm",s("change_to_inventory_menu"),"_top");
 		}
-		$items.=$link("list.php?table=lab_journal&dbs=-1&".$params,"lab_journal_sm",s("edit_lab_journals"),"mainpage");
-		$items.=$link("list.php?table=project&dbs=-1&".$params,"project_sm",s("edit_projects"),"mainpage");
-		$items.=$link("list.php?table=data_publication&dbs=-1&".$params,"data_publication_sm",s("edit_data_publications"),"mainpage");
+		$items.=$tab($section("lab_journals",$params,$homeUrl),"list.php?table=lab_journal&dbs=-1&".$params,"lab_journal_sm",s("edit_lab_journals"));
+		$items.=$tab($section("projects",$params,$homeUrl),"list.php?table=project&dbs=-1&".$params,"project_sm",s("edit_projects"));
+		if ($db_user==ROOT) { // the administrator: import, export, sample data, removing (the Sciflection uploads are linked there)
+			$items.=$tab($section("data_management",$params,$homeUrl),"data_management.php?".$params,"data_publication_sm",s("data_management"));
+		}
+		else {
+			$items.=$tab($section("data_publications",$params,$homeUrl),"list.php?table=data_publication&dbs=-1&".$params,"data_publication_sm",s("edit_data_publications"));
+		}
 		$items.=$link("lj_main.php?desired_action=search&table=literature&".$params,"literature_sm",s("edit_literature"),"_top");
-		$items.=$link("sidenav.php?desired_action=settings_lj&".$params,"list_options_sm",s("settings_menu"),"sidenav");
+		$items.=$tab("sidenav.php?desired_action=settings_lj&".$params,oeSettingsMainUrl($params),"list_options_sm",s("settings_menu"));
 	}
 	else { // inventory (main.php)
-		$items=$link("sidenav.php?desired_action=search&table=chemical_storage&".getSelfRef(array("~script~","table")),"search",s("search_menu"),"sidenav");
+		$params=getSelfRef(array("~script~","table"));
+		$homeUrl="sidenav.php?desired_action=search&table=chemical_storage&".$params;
+		$items=$home($homeUrl);
 		if ($permissions & (_lj_read+_lj_read_all)) {
 			$items.=$link("lj_main.php?".getSelfRef(array("~script~","ref_cache_id")),"lab_journal_sm",s("change_to_lj_menu"),"_top");
 		}
-		$items.=$link("sidenav.php?desired_action=settings&".getSelfRef(array("~script~")),"list_options_sm",s("settings_menu"),"sidenav");
+		$items.=$tab("sidenav.php?desired_action=settings&".$params,oeSettingsMainUrl($params),"list_options_sm",s("settings_menu"));
+		if ($db_user==ROOT) { // the administrator: import, export, sample data, removing
+			$items.=$tab($section("data_management",$params,$homeUrl),"data_management.php?".$params,"data_publication_sm",s("data_management"));
+		}
 		if ($permissions & (_order_accept + _order_approve + _admin)) {
 			$order_action=(($g_settings["order_system"]??null)=="mpi_kofo")?"mpi_order":"order";
-			$items.=$link("sidenav.php?desired_action=".$order_action."&".getSelfRef(array("~script~","table")),"chemical_order_sm",s("order_system"),"sidenav");
+			// the order system's side menu opens with the list of the user's own orders
+			$items.=$tab("sidenav.php?desired_action=".$order_action."&".$params,"list.php?table=my_chemical_order&dbs=-1&".$params,"chemical_order_sm",s("order_system"));
 		}
-		$items.="<a class=\"oe-nav oe-selection\" href=\"list.php?table=chemical_storage&query=&filter_disabled=1&selected_only=1&per_page=-1&buttons=print_labels&".getSelfRef(array("~script~"))."\" target=\"mainpage\">".
+		$selUrl="list.php?table=chemical_storage&query=&filter_disabled=1&selected_only=1&per_page=-1&buttons=print_labels&".getSelfRef(array("~script~"));
+		$items.="<a class=\"oe-nav oe-selection\" href=\"".$selUrl."\" target=\"mainpage\" onclick=\"return oeNav(".htmlspecialchars(json_encode($section("selection",$params,$homeUrl)),ENT_QUOTES).",".htmlspecialchars(json_encode($selUrl),ENT_QUOTES).");\">".
 			oeInlineIcon("select_sm")."<span id=\"selectInfo\"></span></a>";
 	}
 
@@ -93,10 +128,64 @@ function showModernTopnav() {
 <span class=\"oe-fill\"></span>
 <span class=\"oe-user\" title=\"".htmlspecialchars(strip_tags(s("you_are_logged_in_as")." ".$db_user." ".s("you_are_logged_in_on")." ".$db_server."/".$db_name)." · ".strip_tags($db_info))."\">".
 	oeInlineIcon("person_sm",16)."<b>".htmlspecialchars($db_user)."</b><span class=\"oe-db\">".htmlspecialchars($db_name)."</span></span>
-".oeThemeSelect()."
 <a class=\"oe-nav oe-logout\" title=\"".htmlspecialchars(strip_tags(s("logout")))."\" href=\"index.php?desired_action=logout&".getSelfRef(array("~script~"))."\" target=\"_top\">".oeInlineIcon("exit_sm")."<span>".s("logout")."</span></a>
 </nav>".
-	script.getTopnavSelectionJS()._script."
+	script.getTopnavSelectionJS()."
+// Navigation between the tabs, the state lives in the frameset window (top):
+// top.oeHistory  states {side,main} before each tab change, the back arrow of the side bar takes the last one
+// top.oeHomeState  the search as it was when it was left (side bar and result list), for the tab Suchen
+function oeState() {
+	return {side:top.frames['sidenav'].location.href,main:top.frames['mainpage'].location.href};
+}
+function oeIsHome(url) { // side bar of the search (inventory or lab journal)
+	return /desired_action=(search|lab_journal|detail_search)\\b/.test(url);
+}
+function oeRemember() {
+	var cur=oeState();
+	if (oeIsHome(cur.side)) {
+		top.oeHomeState=cur;
+	}
+	top.oeHistory=top.oeHistory||[];
+	var last=top.oeHistory[top.oeHistory.length-1];
+	if (!last || last.side!=cur.side || last.main!=cur.main) {
+		top.oeHistory.push(cur);
+		if (top.oeHistory.length>20) {
+			top.oeHistory.shift();
+		}
+	}
+	top.oeNavUsed=true;
+}
+function oeNav(sideUrl,mainUrl) {
+	try {
+		oeRemember();
+		top.frames['sidenav'].location.href=sideUrl;
+		if (mainUrl) {
+			top.frames['mainpage'].location.href=mainUrl;
+		}
+		return false;
+	} catch (e) {
+		return true;
+	}
+}
+function oeGoHome(sideUrl) {
+	try {
+		var cur=oeState();
+		if (oeIsHome(cur.side)) { // already in the search: fresh search form, results stay
+			top.frames['sidenav'].location.href=sideUrl;
+			return false;
+		}
+		var home=top.oeHomeState;
+		oeRemember();
+		top.frames['sidenav'].location.href=home?home.side:sideUrl;
+		if (home) {
+			top.frames['mainpage'].location.href=home.main;
+		}
+		return false;
+	} catch (e) {
+		return true;
+	}
+}
+"._script."
 </body>
 </html>";
 }
@@ -226,7 +315,7 @@ if (count($disabled_db_names)) {
 	echo s("disabled_databases").": ".join(",",$disabled_db_names);
 }
 
-echo " &nbsp; ".oeThemeSelect()."</div>".
+echo "</div>". // the skin choice is in the settings menu (sidenav.php)
 script."
 var numberSelected=".intval(getSelectionCount("chemical_storage")).";
 function updateNumberSelected() {

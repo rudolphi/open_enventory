@@ -819,6 +819,10 @@ Il sistema elettronico di inventario permette di accedere ai dati fisici ed alle
 	"borrowed" => "Prodotti chimici prelevati", 
 	"autoclose_note" => "La sessione è terminata. Eseguire il login qui per continuare.",
 	"refresh_user" => "Ricrea gli utenti",
+	"import_backup" => "Importa backup",
+	"data_management" => "Gestione dati",
+	"remove_from_enventory" => "Rimuovi da open enventory",
+	"back_to_search" => "Torna alla ricerca",
 	"refresh_user_complete" => "Utenti ricreati.",
 	"show_db_beauty_name" => "dal database",
 	

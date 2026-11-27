@@ -88,10 +88,108 @@ $paramHash=array(
 	"noFieldSet" => true, 
 	READ_ONLY => false, 
 	"no_db_id_pk" => true, 
-	"noInputHighlight" => true, 
+	"noInputHighlight" => true,
 );
 
+// modern skins: every view of a top bar tab (menus and "sections", i.e. tabs that are mainly a page on the right)
+// gets a title with a back arrow; the classic skin keeps its "back" links
+$oeSideAction=$_REQUEST["desired_action"]??"";
+$oeInvHome="sidenav.php?desired_action=search&table=chemical_storage&".$linkParams;
+$oeLjHome="sidenav.php?desired_action=lab_journal&table=reaction&".$linkParams;
+$oeSideHeads=array(
+	"settings" => array(s("settings_menu"), $oeInvHome),
+	"fix_structures" => array(s("settings_menu"), $oeInvHome),
+	"settings_lj" => array(s("settings_menu"), $oeLjHome),
+	"order" => array(s("order_system"), $oeInvHome),
+	"mpi_order" => array(s("order_system"), $oeInvHome),
+);
+$oeSections=array(
+	"lab_journals" => s("edit_lab_journals"),
+	"projects" => s("edit_projects"),
+	"data_management" => s("data_management"),
+	"data_publications" => s("edit_data_publications"),
+	"selection" => s("selected"),
+);
+if ($oeSideAction=="section" && isset($oeSections[$_REQUEST["section"]??""])) {
+	$oeHome=$_REQUEST["home"]??"";
+	if (strpos($oeHome,"sidenav.php?")!==0) { // only our own side bar
+		$oeHome=$oeInvHome;
+	}
+	$oeSideHeads["section"]=array($oeSections[$_REQUEST["section"]],$oeHome);
+}
+$oeSideHead=(function_exists("oeThemeIsClassic") && !oeThemeIsClassic() && isset($oeSideHeads[$oeSideAction]));
+if ($oeSideHead) {
+	// the arrow restores side bar and main page as they were before the last tab change (topnav.php oeNav keeps
+	// them in top.oeHistory); without that memory (e.g. after reloading) its link goes to the search
+	echo "<div class=\"oe-side-head\"><a id=\"oe-side-back\" class=\"oe-side-back\" href=".fixStr($oeSideHeads[$oeSideAction][1])." title=".fixStr(strip_tags(s("back_to_search")))." onclick=\"return oeSideBack();\">".
+		oeInlineIcon("left",18)."</a><span>".$oeSideHeads[$oeSideAction][0]."</span></div>\n".
+		script."
+function oeSideIsHome(url) {
+	return /desired_action=(search|lab_journal|detail_search)\\b/.test(url);
+}
+function oeSideBack() {
+	try {
+		var h=top.oeHistory;
+		if (h && h.length) {
+			var prev=h.pop();
+			top.frames['mainpage'].location.href=prev.main;
+			self.location.href=prev.side;
+			return false;
+		}
+	} catch (e) {}
+	return true;
+}
+// tooltip: back to the search, or back to the previous view
+(function () {
+	try {
+		var h=top.oeHistory,a=document.getElementById('oe-side-back');
+		if (a && h && h.length && !oeSideIsHome(h[h.length-1].side)) {
+			a.title=".json_encode(strip_tags(s("back"))).";
+		}
+	} catch (e) {}
+})();
+".(in_array($oeSideAction,array("settings","settings_lj"))?"
+// the settings menu shows its page on the right as well, also when it was opened some other way than through the
+// top bar's tabs (oeNav, which has already done both, e.g. an old top bar still in the browser): remember the way back first
+(function () {
+	try {
+		if (!top.oeNavUsed) {
+			var main=top.frames['mainpage'];
+			top.oeHistory=top.oeHistory||[];
+			top.oeHistory.push({side:document.referrer||".json_encode($oeSideHeads[$oeSideAction][1]).",main:main.location.href});
+			top.oeNavUsed=true;
+			main.location.href=".json_encode(($db_user==ROOT?"g_settings.php?":"settings.php?").$linkParams).";
+		}
+	} catch (e) {}
+})();
+":"")._script;
+}
+
 switch($_REQUEST["desired_action"]) {
+
+// tab that is mainly a page on the right (topnav.php $section): the title above, a few fitting links here
+case "section":
+	switch ($_REQUEST["section"]??"") {
+	case "data_management":
+		if ($db_user==ROOT) {
+			foreach (array("dm-import" => s("import_backup"), "dm-export" => "Export", "dm-demo" => (($lang=="de")?"Beispieldaten":"Sample data"), "dm-remove" => s("remove_from_enventory")) as $anchor => $text) {
+				showSideLink(array("url" => "data_management.php?".$linkParams."#".$anchor, "text" => $text, "target" => "mainpage", ));
+			}
+		}
+	break;
+	case "lab_journals":
+		if ($permissions & (_lj_admin + _admin)) {
+			showSideLink(array("url" => "edit.php?table=lab_journal&desired_action=new&".$linkParams, "text" => "+ ".s("lab_journal"), "target" => "mainpage", ));
+		}
+	break;
+	case "projects":
+		if ($permissions & (_lj_project + _admin)) {
+			showSideLink(array("url" => "edit.php?table=project&desired_action=new&".$linkParams, "text" => "+ ".s("project"), "target" => "mainpage", ));
+		}
+	break;
+	}
+break;
+
 
 // laborjournal --------------------------------------------------------------------------------------------------------------------------
 case "lab_journal":
@@ -416,8 +514,6 @@ dependent={\"dbs\":[\"val32\"],\"val32\":[\"val0\"],\"val0\":[\"val1\"],\"val1\"
 	if ($ljClassic) {
 		showSideLink(array("url" => "sidenav.php?desired_action=settings_lj&".$linkParams,"text" => s("settings_menu")));
 		showSideLink(array("url" => "index.php?desired_action=logout&".$linkParams,"text" => s("logout"), "target" => "_top"));
-		// the classic lab journal has no top bar: the skin choice lives here
-		echo "<p style=\"color:black;background-color:white;padding:4px 8px;margin:6px 4px\">".oeThemeSelect()." </p>"; // the select brings its label "Skin"
 	}
 
 break;
@@ -1023,12 +1119,17 @@ case "fix_structures":
 // showSideLink(array("text" => s("common_settings"),"target" => "\"mainpage\""));
 	showSideLink(array("url" => "change_pw.php?".$linkParams, "text" => s("change_pw"), "target" => "mainpage", ));
 	if ($permissions & _admin) {
-		showSideLink(array("url" => "g_settings.php?".$linkParams, "text" => s("g_settings"), "target" => "mainpage", ));
+		if (!($oeSideHead && $db_user==ROOT)) { // modern skins: root gets this page right when the menu opens (topnav.php oeSettingsMainUrl)
+			showSideLink(array("url" => "g_settings.php?".$linkParams, "text" => s("g_settings"), "target" => "mainpage", ));
+		}
 		showSideLink(array("url" => "perm_settings.php?".$linkParams, "text" => s("perm_settings"), "target" => "mainpage", ));
 	}
 	if ($db_user!=ROOT) {
-		showSideLink(array("url" => "settings.php?".$linkParams, "text" => s("settings"), "target" => "mainpage", ));
+		if (!$oeSideHead) { // modern skins: this page opens together with the menu
+			showSideLink(array("url" => "settings.php?".$linkParams, "text" => s("settings"), "target" => "mainpage", ));
+		}
 	}
+	echo oeThemeSideBlock(); // skin choice (not in the top bar)
 	showSideLink(array("url" => "credits.php?".$linkParams, "text" => s("credits"), "target" => "mainpage", ));
 	showSideLink(array("url" => "list.php?table=person&dbs=-1&".$linkParams, "text" => s("edit_users"), "target" => "mainpage", ));
 	showSideLink(array("url" => "list.php?table=other_db&dbs=-1&".$linkParams, "text" => s("edit_other_dbs"), "target" => "mainpage", ));
@@ -1059,23 +1160,31 @@ case "fix_structures":
 		showSideLink(array("url" => "reset_locks.php","text" => s("reset_locks"), "target" => "mainpage", ));
 		showSideLink(array("url" => "root_db_man.php?desired_action=db_cross","text" => s("db_man"), "target" => "mainpage", ));
 		showSideLink(array("url" => "root_db_man.php?desired_action=fix_structures","text" => s("batch_operations"), "target" => "mainpage", ));
+		showSideLink(array("url" => "data_management.php?".$linkParams,"text" => s("data_management"), "target" => "mainpage", )); // import, export, sample data, removing (root)
 	}
 	
 break;
 
 case "settings_lj":
-	showSideLink(array("url" => "lj_main.php?".getSelfRef(array("~script~","ref_cache_id")), "text" => s("back"), "target" => "_top", ));
+	if (!$oeSideHead) { // modern skins: the arrow in the title goes back
+		showSideLink(array("url" => "lj_main.php?".getSelfRef(array("~script~","ref_cache_id")), "text" => s("back"), "target" => "_top", ));
+	}
 	showSideLink(array("url" => "change_pw.php?".$linkParams, "text" => s("change_pw"), "target" => "mainpage", ));
 	
 	if ($permissions & _admin) {
-		showSideLink(array("url" => "g_settings.php?".$linkParams, "text" => s("g_settings"), "target" => "mainpage", ));
+		if (!($oeSideHead && $db_user==ROOT)) { // modern skins: root gets this page right when the menu opens (topnav.php oeSettingsMainUrl)
+			showSideLink(array("url" => "g_settings.php?".$linkParams, "text" => s("g_settings"), "target" => "mainpage", ));
+		}
 		showSideLink(array("url" => "perm_settings.php?".$linkParams, "text" => s("perm_settings"), "target" => "mainpage", ));
 	}
 	
 	if ($db_user!=ROOT) {
-		showSideLink(array("url" => "settings.php?".$linkParams, "text" => s("settings"), "target" => "mainpage", ));
+		if (!$oeSideHead) { // modern skins: this page opens together with the menu
+			showSideLink(array("url" => "settings.php?".$linkParams, "text" => s("settings"), "target" => "mainpage", ));
+		}
 	}
 	
+	echo oeThemeSideBlock(); // skin choice (not in the top bar)
 	showSideLink(array("url" => "credits.php?".$linkParams, "text" => s("credits"), "target" => "mainpage", ));
 	showSideLink(array("url" => "list.php?table=person&dbs=-1&".$linkParams, "text" => s("edit_users"), "target" => "mainpage", ));
 	showSideLink(array("url" => "list.php?table=other_db&dbs=-1&".$linkParams, "text" => "<i>Sciflection</i>", "target" => "mainpage", )); // needed for sciflection & similar
@@ -1095,6 +1204,7 @@ case "settings_lj":
 		showSideLink(array("url" => "reset_locks.php","text" => s("reset_locks"), "target" => "mainpage", ));
 		showSideLink(array("url" => "root_db_man.php?desired_action=db_cross","text" => s("db_man"), "target" => "mainpage", ));
 		showSideLink(array("url" => "root_db_man.php?desired_action=fix_structures","text" => s("batch_operations"), "target" => "mainpage", ));
+		showSideLink(array("url" => "data_management.php?".$linkParams,"text" => s("data_management"), "target" => "mainpage", )); // import, export, sample data, removing (root)
 		showSideLink(array("url" => "root_db_man.php?desired_action=recalc_spectra","text" => s("recalc_spectra"), "target" => "mainpage", ));
 		showSideLink(array("url" => "root_db_man.php?desired_action=export_lj_data","text" => s("export_lj_data"), "target" => "mainpage", ));
 	}

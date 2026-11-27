@@ -54,7 +54,23 @@ Derselbe Container wie auf dem Arbeitsplatzrechner; davor ein Webserver mit HTTP
 
 **Update:** `sudo sh install.sh update` – macht erst ein Backup, holt die neue Version (`git pull`) und startet den Container neu. **Läuft es?** `sudo sh install.sh status`.
 
-**Bestehende Datenbank übernehmen:** Dump einspielen wie beim Zurückspielen, danach die gespeicherten Strukturbilder mit dem neuen Zeichner erzeugen (siehe unten) und unter *Einstellungen → Globale Einstellungen* VectorMol 2 als Zeichenprogramm wählen.
+## Alte Installation übernehmen (z. B. XAMPP oder Linux mit PHP 7)
+
+Die neue Installation läuft daneben, das alte System wird nur gelesen. Bis alles geprüft ist, kann man mit dem alten weiterarbeiten.
+
+1. **Auf dem alten Server exportieren:** `sh tools/migrate/oe-export.sh` (Skript hinüberkopieren). Es erzeugt *eine* Datei `open-enventory-export-….sql.gz` mit allen open-enventory-Datenbanken und den Passwort-Hashes der Benutzer. Ein `mysqldump` (`-A` oder `--databases`) oder ein phpMyAdmin-Export geht auch; fehlt darin die Systemdatenbank `mysql`, bekommen die Benutzer neue Passwörter, die am Ende angezeigt werden.
+2. **In der neuen Installation einspielen:** `sudo sh install.sh import DATEI` (macht vorher eine Sicherung; fragt, wenn es eine Datenbank gleichen Namens schon gibt) oder im Browser als root unter *Einstellungen → Datenmanagement → Datensicherung einspielen* (bis 64 MB). Der Installer fragt am Ende der Installation auch selbst danach.
+
+Danach wird jede Datenbank automatisch repariert, mit open enventorys eigenen Funktionen: Anpassung an die aktuelle Version (`update.php`), Benutzer mit ihren Rechten und bisherigen Passwörtern, SMILES und Fingerprints für die Suche neu berechnet, Strukturbilder neu gezeichnet. Getestet von open enventory 2023-04-02 (PHP 7.4, MariaDB 10.3).
+
+## Datenmanagement (root)
+
+*Einstellungen → Datenmanagement*, nur für den Administrator (root):
+
+- **Import:** Datensicherung einer alten Installation, Gebinde aus einer Tabelle.
+- **Export:** eine Datenbank als Datei herunterladen, im selben Format wie der Export alter Installationen (mit den Passwörtern der Benutzer), z. B. um sie in die Windows-Version auf einem eigenen Rechner einzuspielen.
+- **Beispieldaten:** eine eigene Datenbank `beispiel` (Benutzer und Passwort `beispiel`) mit Projekt, Laborjournal, Reaktionen, Molekülen und Gebinden; mit einem Klick angelegt und wieder entfernt, die eigenen Daten bleiben unberührt.
+- **Entfernen:** links suchen (Projekt, Laborjournal, Person, …), in der Ergebnisliste der Papierkorb *Aus open enventory entfernen*; oder direkt ein Projekt oder einen Mitarbeiter wählen. Vorschau, Bestätigung durch Eintippen von LÖSCHEN, vorher eine Sicherung der Datenbank zum Herunterladen. Entfernt wird, was nur zu diesen Datensätzen gehört (Reaktionen mit Komponenten und Analytik, Laborjournale, Logins); das Inventar bleibt, Reaktionen behalten ihre Kopie der Substanzdaten.
 
 ## Windows (ohne Docker, für den eigenen Rechner)
 
@@ -85,6 +101,7 @@ Daten (Datenbank, Einstellungen, Logs) liegen in `%LOCALAPPDATA%\open-enventory`
 | `docker/`, `compose.yaml` | Container |
 | `tools/icons/` | erzeugt die Liniensymbole aus Lucide (`npm install`, `node build-icons.mjs`); eigene Symbole in `custom/` |
 | `tools/regenerate_reaction_images.php` | zeichnet gespeicherte Struktur- und Reaktionsbilder neu (z. B. nach einem Import) |
+| `tools/migrate/` | `oe-export.sh` (Export alter Installationen), `oe-import.php` (Import mit Reparatur), `open-enventory-beispiel.sql.gz` (Beispieldatenbank) |
 | `install.sh` | Installation, Update, Status und Backup auf einem Linux-Server |
 | `tools/windows/` | Windows-Installer: `build.ps1` (Komponenten, Prüfsummen), `open-enventory.iss` (Inno Setup), `runtime/oe.ps1` (Start, Stopp, Backup, Konfiguration) |
 | `tools/backup.sh` | Datenbank-Backup (alle Datenbanken, datiert, komprimiert) |

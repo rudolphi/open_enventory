@@ -823,6 +823,10 @@ O sistema de inventário eletrônico apresenta dados físicos e de segurança de
 	"borrowed" => "Produtos químicos emprestados", 
 	"autoclose_note" => "A sessão expirou. Faça o login aqui para continuar.",
 	"refresh_user" => "Recriar usuários",
+	"import_backup" => "Importar backup",
+	"data_management" => "Gestão de dados",
+	"remove_from_enventory" => "Remover do open enventory",
+	"back_to_search" => "Voltar à pesquisa",
 	"refresh_user_complete" => "Usuários recém-criados.",
 	"show_db_beauty_name" => "do banco de dados",
 	

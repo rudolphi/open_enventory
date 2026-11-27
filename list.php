@@ -163,8 +163,11 @@ else { // Ergebnisliste
 	
 	$left[]=getCombiButton($combiParamHash);
 	
-	// multi-Lösch-button
-	
+	// multi-Lösch-button: root removes the hits of this search (preview and confirmation in data_management.php)
+	if ($db_user==ROOT && in_array($baseTable,array("reaction","analytical_data","project","person","chemical_storage","molecule")) && !empty($_REQUEST["cached_query"]??"")) {
+		$right[]="<a href=\"data_management.php?desired_action=remove&cached_query=".urlencode($_REQUEST["cached_query"])."&".getSelfRef(array("~script~","cached_query","table","desired_action"))."\" class=\"imgButtonSm\" target=\"mainpage\"><img src=\"lib/del_sm.png\" border=\"0\"".getTooltip("remove_from_enventory")."></a>";
+	}
+
 	if ($from_cache) {
 		$right[]=getRefreshButton(); // Button zum Aktualisieren, kann wohl demnächst wegfallen
 	}
