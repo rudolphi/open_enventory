@@ -15,3 +15,6 @@ tools/windows/work/
 tools/windows/work-*.iss
 # installer log (install-docker-linux.sh)
 install.log
+# local database dumps in the project folder (e.g. a demo database to import)
+/*.sql
+/*.sql.gz
