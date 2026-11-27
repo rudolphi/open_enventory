@@ -494,6 +494,235 @@ function atomColourAlloc(& $im,$hex,$format) {
 	return colorAlloc($im,$r,$g,$b,$format);
 }
 
+// Metal complexes as VectorMol 2 writes them, drawn as chemists draw them (and as VectorMol 2 shows them). Only for the
+// picture: the molecule's chemistry (formula, SMILES, search) is not touched.
+// VectorMol 2 (src/mdl.ts coordinate) writes a metal's coordinative bonds with type 8 (here bond order 0, so that the
+// hydrogens come out right): to each atom of a pi ligand (allyl, Cp, arene, diene, olefin), and to a donor (PPh3, CO,
+// pyridine); an allyl alternates and has a radical on its end, CO is C-#O+, a carbene has its free pair (singlet).
+// Older structures (VectorMol 1: plain single bonds to the metal) have no bonds of order 0 and stay as they were.
+// Sets on the molecule (a copy, from paintMoleculeIntoImage): "oe_hide" on bonds not drawn, "oe_plain" on bonds drawn as
+// a plain line; returns what is drawn in addition (molfile coordinates): lines to the middle of a pi ligand, the arc
+// across an allyl group, the circle of an aromatic ring.
+function prepareComplexDisplay(& $molecule) {
+	$extras=array();
+	$n=arrCount($molecule["atoms"]??null);
+	if (!$n) {
+		return $extras;
+	}
+	$atoms=& $molecule["atoms"];
+	$bonds=& $molecule[BONDS];
+	$nonmetals=getNonmetals();
+	$isMetal=array();
+	for ($i=0;$i<$n;$i++) {
+		$s=$atoms[$i][ATOMIC_SYMBOL]??"";
+		$isMetal[$i]=($s!="" && $s!="*" && !in_array($s,$nonmetals));
+	}
+	$order=function ($k) use (& $bonds) { return $bonds[$k][ORIG_BOND_ORDER]??1; };
+	$xy=function ($i) use (& $atoms) { return array($atoms[$i]["x"]+($atoms[$i]["t_x"]??0),$atoms[$i]["y"]+($atoms[$i]["t_y"]??0)); };
+	$centroid=function ($ids) use ($xy) {
+		$x=$y=0;
+		foreach ($ids as $i) { list($ax,$ay)=$xy($i); $x+=$ax; $y+=$ay; }
+		return array($x/count($ids),$y/count($ids));
+	};
+
+	// aromatic rings (type 4, e.g. Cp and arene ligands): single lines and a circle inside a simple ring
+	$adjAr=array();
+	for ($k=0,$kMax=arrCount($bonds);$k<$kMax;$k++) {
+		if ($order($k)==1.5) {
+			$adjAr[ $bonds[$k][ATOM1] ][]=$bonds[$k][ATOM2];
+			$adjAr[ $bonds[$k][ATOM2] ][]=$bonds[$k][ATOM1];
+		}
+	}
+	$seen=array();
+	foreach (array_keys($adjAr) as $start) {
+		if (isset($seen[$start])) {
+			continue;
+		}
+		$group=array($start);
+		$seen[$start]=true;
+		for ($g=0;$g<count($group);$g++) {
+			foreach ($adjAr[ $group[$g] ] as $j) {
+				if (!isset($seen[$j])) { $seen[$j]=true; $group[]=$j; }
+			}
+		}
+		$simple=(count($group)>=3);
+		foreach ($group as $i) {
+			if (count($adjAr[$i])!=2) { $simple=false; }
+		}
+		if ($simple) {
+			list($cx,$cy)=$centroid($group);
+			$r=0;
+			foreach ($group as $i) { list($ax,$ay)=$xy($i); $r+=hypot($ax-$cx,$ay-$cy); }
+			$extras[]=array("circle",$cx,$cy,0.55*$r/count($group));
+		}
+	}
+
+	// bonds between non-metals (the ligands' own bonds)
+	$adj=array();
+	for ($k=0,$kMax=arrCount($bonds);$k<$kMax;$k++) {
+		$a1=$bonds[$k][ATOM1];
+		$a2=$bonds[$k][ATOM2];
+		if (!$isMetal[$a1] && !$isMetal[$a2] && $order($k)>0) {
+			$adj[$a1][$a2]=$k;
+			$adj[$a2][$a1]=$k;
+		}
+	}
+	for ($m=0;$m<$n;$m++) {
+		if (!$isMetal[$m]) {
+			continue;
+		}
+		// the metal's coordinative bonds (order 0) to non-metals
+		$ligBond=array();
+		for ($k=0,$kMax=arrCount($bonds);$k<$kMax;$k++) {
+			if ($order($k)!=0) {
+				continue;
+			}
+			if ($bonds[$k][ATOM1]==$m && !$isMetal[ $bonds[$k][ATOM2] ]) {
+				$ligBond[ $bonds[$k][ATOM2] ]=$k;
+			}
+			elseif ($bonds[$k][ATOM2]==$m && !$isMetal[ $bonds[$k][ATOM1] ]) {
+				$ligBond[ $bonds[$k][ATOM1] ]=$k;
+			}
+		}
+		list($mx,$my)=$xy($m);
+		$done=array();
+		foreach (array_keys($ligBond) as $s) {
+			if (isset($done[$s])) {
+				continue;
+			}
+			// the ligand atoms bonded to this metal and to one another: one pi ligand, or a single donor atom
+			$group=array($s);
+			$done[$s]=true;
+			for ($g=0;$g<count($group);$g++) {
+				foreach (($adj[ $group[$g] ]??array()) as $j => $k) {
+					if (isset($ligBond[$j]) && !isset($done[$j])) { $done[$j]=true; $group[]=$j; }
+				}
+			}
+			$inGroup=array_flip($group);
+			$inner=array();
+			$degree=array_fill_keys($group,0);
+			foreach ($group as $i) {
+				foreach (($adj[$i]??array()) as $j => $k) {
+					if (isset($inGroup[$j]) && $i<$j) { $inner[]=$k; $degree[$i]++; $degree[$j]++; }
+				}
+			}
+			$size=count($group);
+			$olefin=($size==2 && count($inner)==1 && $order($inner[0])>=2);
+			if ($size<3 && !$olefin) { // donors (PPh3, CO, pyridine, a bridging halide): ordinary bonds
+				foreach ($group as $i) {
+					$bonds[ $ligBond[$i] ]["oe_plain"]=true;
+					if (($atoms[$i][ATOMIC_SYMBOL]??"")!="C") {
+						continue;
+					}
+					if (($atoms[$i][ORIG_RADICAL]??0)==1) { // carbene: its free pair is written as singlet
+						$atoms[$i][ORIG_RADICAL]=0;
+					}
+					if (($atoms[$i][ORIG_CHARGE]??0)==-1) { // CO: C-#O+ is drawn as C#O
+						foreach (($adj[$i]??array()) as $j => $k) {
+							if (($atoms[$j][ATOMIC_SYMBOL]??"")=="O" && ($atoms[$j][ORIG_CHARGE]??0)==1 && $order($k)==3) {
+								$atoms[$i][ORIG_CHARGE]=0;
+								$atoms[$j][ORIG_CHARGE]=0;
+							}
+						}
+					}
+				}
+				continue;
+			}
+			// a pi ligand: no bond to each atom, one to its middle
+			foreach ($group as $i) {
+				$bonds[ $ligBond[$i] ]["oe_hide"]=true;
+			}
+			$ring=($size>=3 && count($inner)==$size && min($degree)==2 && max($degree)==2);
+			$path=null;
+			if (!$ring && count($inner)==$size-1 && max($degree)<=2) { // an open chain, in order from one end
+				$path=array(array_search(1,$degree));
+				while (count($path)<$size) {
+					$i=end($path);
+					$next=null;
+					foreach (($adj[$i]??array()) as $j => $k) {
+						if (isset($inGroup[$j]) && !in_array($j,$path)) { $next=$j; break; }
+					}
+					if ($next===null) { break; }
+					$path[]=$next;
+				}
+				if (count($path)!=$size) {
+					$path=null;
+				}
+			}
+			if ($path && $size>=3 && $size%2==1) { // allyl, pentadienyl: single bonds, the arc across, no radical on the end
+				foreach ($inner as $k) {
+					$bonds[$k][ORIG_BOND_ORDER]=1;
+					$bonds[$k][STEREO]=0;
+				}
+				foreach ($group as $i) {
+					if (($atoms[$i][ORIG_RADICAL]??0)==2) {
+						$atoms[$i][ORIG_RADICAL]=0;
+					}
+				}
+				// as VectorMol 2 draws it (src/mdl.ts allylArc)
+				$a=$xy($path[0]);
+				$c=$xy(end($path));
+				$b=$xy($path[($size-1)/2]);
+				$ends=array(($a[0]+$c[0])/2,($a[1]+$c[1])/2);
+				$mid=array($b[0]+0.6*($ends[0]-$b[0]),$b[1]+0.6*($ends[1]-$b[1]));
+				$from=array($a[0]+0.22*($mid[0]-$a[0]),$a[1]+0.22*($mid[1]-$a[1]));
+				$to=array($c[0]+0.22*($mid[0]-$c[0]),$c[1]+0.22*($mid[1]-$c[1]));
+				$control=array(2*$mid[0]-($from[0]+$to[0])/2,2*$mid[1]-($from[1]+$to[1])/2);
+				$extras[]=array("arc",$from,$control,$to);
+				$extras[]=array("line",$mx,$my,$mid[0],$mid[1]);
+			}
+			elseif ($path && $size>=4) { // diene: a bond to the middle of each double bond
+				for ($p=0;$p+1<$size;$p+=2) {
+					list($ax,$ay)=$xy($path[$p]);
+					list($bx,$by)=$xy($path[$p+1]);
+					$extras[]=array("line",$mx,$my,($ax+$bx)/2,($ay+$by)/2);
+				}
+			}
+			else { // ring, olefin, other: a bond to the middle
+				list($cx,$cy)=$centroid($group);
+				$extras[]=array("line",$mx,$my,$cx,$cy);
+			}
+		}
+	}
+	return $extras;
+}
+
+function drawComplexExtras(& $im,$extras,$xm,$xb,$ym,$yb,$black,$scale,$format) {
+	$px=function ($x,$y) use ($xm,$xb,$ym,$yb) { return array($xm*$x+$xb,$ym*$y+$yb); };
+	foreach ($extras as $e) {
+		switch ($e[0]) {
+		case "line":
+			list($x1,$y1)=$px($e[1],$e[2]);
+			list($x2,$y2)=$px($e[3],$e[4]);
+			drawSingleBond($im,$x1,$y1,$x2,$y2,$black,$scale,$format);
+		break;
+		case "arc": // quadratic curve from, control, to
+			$prev=null;
+			for ($t=0;$t<=16;$t++) {
+				$u=$t/16;
+				$x=(1-$u)*(1-$u)*$e[1][0]+2*(1-$u)*$u*$e[2][0]+$u*$u*$e[3][0];
+				$y=(1-$u)*(1-$u)*$e[1][1]+2*(1-$u)*$u*$e[2][1]+$u*$u*$e[3][1];
+				$p=$px($x,$y);
+				if ($prev) {
+					@imgline($im,$prev[0],$prev[1],$p[0],$p[1],$black,1,$format);
+				}
+				$prev=$p;
+			}
+		break;
+		case "circle":
+			$prev=null;
+			for ($t=0;$t<=36;$t++) {
+				$p=$px($e[1]+$e[3]*cos($t*M_PI/18),$e[2]+$e[3]*sin($t*M_PI/18));
+				if ($prev) {
+					@imgline($im,$prev[0],$prev[1],$p[0],$p[1],$black,1,$format);
+				}
+				$prev=$p;
+			}
+		break;
+		}
+	}
+}
+
 function getNonmetals() { // everything else in the periodic table is drawn violet, as in VectorMol 2
 	return array("H","D","T","He","B","C","N","O","F","Ne","Si","P","S","Cl","Ar","Ge","As","Se","Br","Kr","Sb","Te","I","Xe","At","Rn");
 }
@@ -526,8 +755,19 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 	global $fontsize,$fontname;
 	// Farben init
 	
+	// the bonds are shared with the caller's molecule through the references in bondsFromNeighbours (a copied array keeps
+	// them): own copies first, so that the changes for the picture stay in the picture
+	$ownBonds=array();
+	foreach (($molecule[BONDS]??array()) as $k => $bond) {
+		$ownBonds[$k]=$bond;
+	}
+	unset($molecule[BONDS],$molecule["bondsFromNeighbours"]);
+	$molecule[BONDS]=$ownBonds;
+	renewBondsFromNeighbours($molecule);
+
 	transformMoleculeForDisplay($molecule);
-	
+	$complexExtras=prepareComplexDisplay($molecule); // metal complexes from VectorMol 2, aromatic rings
+
 	$sup_px=round(4*atom_font_scale/font_scale); // super-/subscript offsets grow with the atom symbols
 	$sub_px=round(4*atom_font_scale/font_scale);
 	$right_text=2;
@@ -544,10 +784,10 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 	for ($a=0;$a<arrCount($molecule[BONDS]??null);$a++) {
 		$atom1=& $molecule[BONDS][$a][ATOM1];
 		$atom2=& $molecule[BONDS][$a][ATOM2];
-		if (($molecule["atoms"][$atom1][HIDE]??false) || ($molecule["atoms"][$atom2][HIDE]??false)) {
+		if (($molecule["atoms"][$atom1][HIDE]??false) || ($molecule["atoms"][$atom2][HIDE]??false) || ($molecule[BONDS][$a]["oe_hide"]??false)) {
 			continue;
 		}
-		
+
 		$ax1=$molecule["atoms"][$atom1]["x"]+($molecule["atoms"][$atom1]["t_x"]??0);
 		$ay1=$molecule["atoms"][$atom1]["y"]+($molecule["atoms"][$atom1]["t_y"]??0);
 		$ax2=$molecule["atoms"][$atom2]["x"]+($molecule["atoms"][$atom2]["t_x"]??0);
@@ -558,8 +798,16 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 		$y2=$ym*$ay2+$yb;
 		
 		switch($molecule[BONDS][$a][ORIG_BOND_ORDER]??1) {
-		case 0: // "any" bond (molfile type 8), e.g. metal-ligand of a pi complex: no valence, but shown
-			drawDashedBond($im,$x1,$y1,$x2,$y2,$colorIndex["black"],$scale,$format);
+		case 0: // "any" bond (molfile type 8, also 9 and 10): no valence, but shown; a metal's donor bond as a plain line
+			if ($molecule[BONDS][$a]["oe_plain"]??false) {
+				drawSingleBond($im,$x1,$y1,$x2,$y2,$colorIndex["black"],$scale,$format);
+			}
+			else {
+				drawDashedBond($im,$x1,$y1,$x2,$y2,$colorIndex["black"],$scale,$format);
+			}
+		break;
+		case 1.5: // aromatic (type 4): a line, the ring gets its circle (prepareComplexDisplay)
+			drawSingleBond($im,$x1,$y1,$x2,$y2,$colorIndex["black"],$scale,$format);
 		break;
 		case 1:
 			switch($molecule[BONDS][$a][STEREO]) {
@@ -659,6 +907,8 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 		}
 	}
 	
+	drawComplexExtras($im,$complexExtras,$xm,$xb,$ym,$yb,$colorIndex["black"],$scale,$format);
+
 	// atom colours of VectorMol 2 (src/main.ts ELEMENT_COLOURS): per element, metals violet
 	global $pse;
 	$atomColors=array();
@@ -810,7 +1060,7 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 			$max_y=max($group[BRACKETS][0][1],$group[BRACKETS][0][3],$group[BRACKETS][1][1],$group[BRACKETS][1][3]);
 			$min_y=min($group[BRACKETS][0][1],$group[BRACKETS][0][3],$group[BRACKETS][1][1],$group[BRACKETS][1][3])+8;
 			drawText($im,$max_x,$min_y,$colorIndex["black"],$group[GROUP_TEXT2],font_scale,$format);
-			drawText($im,$max_x,$max_y,$colorIndex["black"],$group[GROUP_TEXT],font_scale,$format);
+			drawText($im,$max_x,$max_y,$colorIndex["black"],($group[GROUP_TEXT]??""),font_scale,$format);
 		}
 	}
 	

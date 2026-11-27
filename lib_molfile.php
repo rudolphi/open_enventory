@@ -662,7 +662,9 @@ function readMolfile($molfileStr,$paramHash=array()) {
 			case 4:
 				$bOrder=1.5;
 			break;
-			case 8:
+			case 8: // "any" bond: VectorMol 2's coordinative bonds of a metal (no valence)
+			case 9: // coordinative, 10: hydrogen bond (V3000 types some programs also write in V2000)
+			case 10:
 				$bOrder=0;
 			break;
 			default:
@@ -689,8 +691,11 @@ function readMolfile($molfileStr,$paramHash=array()) {
 			ATOM2 => $a2, 
 			BOND_ORDER => $bOrder, 
 			ORIG_BOND_ORDER => $bOrder, 
-			STEREO => $bStereo, 
+			STEREO => $bStereo,
 		);
+		if (!$paramHash["ignoreBonds"] && in_array(intval($bonds[2]),array(9,10))) { // written back as read
+			$newBond["mdl_type"]=intval($bonds[2]);
+		}
 		$molecule[BONDS][$bond_count]=$newBond;
 		if ($bOrder>0) {
 			$molecule["atoms"][$a1][NEIGHBOURS][]=$a2;
@@ -1223,7 +1228,10 @@ function procMolecule(& $molecule,$paramHash=array()) {
 
 // bond order inside open enventory -> V2000 bond type: aromatic 1.5 -> 4, "any" bond 0 (read from type 8,
 // e.g. metal-ligand bonds of a pi complex) -> 8; earlier versions wrote "1.5" and "0", which no reader accepts
-function getMolfileBondType($order) {
+function getMolfileBondType($order,$mdl_type=null) {
+	if ($order==0 && in_array($mdl_type,array(9,10))) { // coordinative or hydrogen bond, as read
+		return $mdl_type;
+	}
 	if ($order==1.5) {
 		return 4;
 	}
@@ -1268,7 +1276,7 @@ function getMolfileBody(& $molecule,$paramHash=array()) { // alles nach V2000
 		if ($molecule[BONDS][$a][ATOM1]!=$molecule[BONDS][$a][ATOM2]) { // filter false entries
 			$retval.=leftSpace($molecule[BONDS][$a][ATOM1]+1,3).
 				leftSpace($molecule[BONDS][$a][ATOM2]+1,3).
-				leftSpace(getMolfileBondType($molecule[BONDS][$a][ORIG_BOND_ORDER]??1),3).
+				leftSpace(getMolfileBondType($molecule[BONDS][$a][ORIG_BOND_ORDER]??1,$molecule[BONDS][$a]["mdl_type"]??null),3).
 				leftSpace($molecule[BONDS][$a][STEREO]+0,3).
 				multStr(leftSpace("0",3),3).
 				"\n";

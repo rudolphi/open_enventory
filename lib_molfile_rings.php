@@ -60,7 +60,7 @@ function transformMoleculeForDisplay(& $molecule) { // aus paintMolecule aufrufe
 		switch ($molecule["atoms"][$a][ATOMIC_SYMBOL]) {
 		case "N":
 			// Nitro: 5-bindigen Stickstoff durch ladungsgetrennte Form ersetzen
-			if ($molecule["atoms"][$a][ORIG_BONDS]!=5) {
+			if (($molecule["atoms"][$a][ORIG_BONDS]??0)!=5) {
 				continue 2;
 			}
 			// terminalen Nachbarn höchster Bindungsordnung suchen und Bindungsordnung verringern
@@ -100,14 +100,14 @@ function transformMoleculeForDisplay(& $molecule) { // aus paintMolecule aufrufe
 		case "S":
 			// Sulfoxide: C2S=O durch C2S[+]-O[-] ersetzen
 			// S suchen und Nachbarn checken
-			if ($molecule["atoms"][$a][ORIG_BONDS]!=4) {
+			if (($molecule["atoms"][$a][ORIG_BONDS]??0)!=4) {
 				continue 2;
 			}
 			$neighbour_elements=array();
 			unset($reduce_atom);
 			for ($b=0;$b<count($molecule["atoms"][$a][NEIGHBOURS]);$b++) {
 				$neighbour_no=$molecule["atoms"][$a][NEIGHBOURS][$b];
-				$neighbour_elements[ $molecule["atoms"][$neighbour_no][ATOMIC_NUMBER] ]++;
+				$neighbour_elements[ $molecule["atoms"][$neighbour_no][ATOMIC_NUMBER] ]=($neighbour_elements[ $molecule["atoms"][$neighbour_no][ATOMIC_NUMBER] ]??0)+1;
 				if ($molecule["atoms"][$neighbour_no][ATOMIC_NUMBER]==8 && $molecule["bondsFromNeighbours"][$a][$neighbour_no][ORIG_BOND_ORDER]>1) { // O
 					$reduce_atom=$neighbour_no;
 				}
