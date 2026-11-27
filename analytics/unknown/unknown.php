@@ -50,8 +50,9 @@ class unknown extends converter {
 	 * produces the interpretation string
 	 */
 	public function produceInterpretation() {
-		// just save raw data
-		$this->graphData['interpretation'] = var_export($this->data, true);
+		// no interpretation: the file itself is kept (analytical_data_blob); earlier versions wrote the whole file
+		// here (var_export of binary data, shown as a wall of "\0" on the page)
+		$this->graphData['interpretation'] = "";
 	}
 	
 	/*

@@ -401,6 +401,17 @@ function oeImportRun($file,$opts,$log) {
 		}
 	}
 
+	// files no converter recognised (e.g. JEOL .jdf): older versions wrote the whole file as a PHP array into the
+	// interpretation (analytics/unknown); nobody types "array (\n  0 => " there, so clear exactly that
+	foreach ($rename as $target) {
+		if (mysqli_query($dbObj,"UPDATE `".$target."`.analytical_data SET analytical_data_interpretation='' WHERE analytical_data_interpretation LIKE CONCAT('array (',CHAR(10),'  0 => %')")) {
+			$n=mysqli_affected_rows($dbObj);
+			if ($n>0) {
+				$log("  ".$n." Analytik-Einträge: Interpretation geleert (Dateiinhalt eines unbekannten Formats, Datei bleibt erhalten)");
+			}
+		}
+	}
+
 	// repair through open enventory itself, per database
 	$web=rtrim($opts["web"],"/")."/";
 	foreach ($rename as $from => $target) {
