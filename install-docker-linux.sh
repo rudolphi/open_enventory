@@ -1,7 +1,9 @@
 #!/bin/sh
 # open enventory - installation on a Linux server with Docker
 #
-#   sudo sh install-docker-linux.sh              install (or repair) open enventory
+#   sudo sh install-docker-linux.sh              install open enventory; where it is installed already, asks:
+#                                               update (default), change the settings, status or cancel
+#   sudo sh install-docker-linux.sh install      install (or repair, change the access) without asking that
 #   sudo sh install-docker-linux.sh update       back up, get the new version, restart
 #   sudo sh install-docker-linux.sh status       is open enventory running?
 #   sudo sh install-docker-linux.sh backup       back up the database into backups/
@@ -27,6 +29,7 @@ REPO_HTTPS="https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git"
 REPO_SSH="git@gitlab.ruhr-uni-bochum.de:goossl6y/open-enventory.git"
 
 cmd="install"
+cmd_given=0
 dir=""
 port=""
 lan_ip=""
@@ -60,8 +63,8 @@ ask_text() { # ask_text QUESTION -> answer on stdout
 
 while [ $# -gt 0 ]; do
 	case "$1" in
-		install|update|status|backup) cmd="$1" ;;
-		import) cmd="import"; if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then import_file="$2"; shift; fi ;;
+		install|update|status|backup) cmd="$1"; cmd_given=1 ;;
+		import) cmd="import"; cmd_given=1; if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then import_file="$2"; shift; fi ;;
 		--replace) import_opts="$import_opts --replace" ;;
 		--target|--db) [ $# -ge 2 ] || die "$1 needs a database name"; import_opts="$import_opts $1 $2"; shift ;;
 		--dir) [ $# -ge 2 ] || die "--dir needs a folder"; dir="$2"; shift ;;
@@ -381,6 +384,27 @@ do_status() {
 		exit 1
 	fi
 }
+
+# called without a command where open enventory already runs: asked what to do, updating is the default
+# (with a command or --yes nothing is asked, as before)
+installed() {
+	command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 && [ -n "$(compose ps -a -q 2>/dev/null)" ]
+}
+if [ "$cmd_given" = 0 ] && interactive && installed; then
+	say ""
+	say "$(t "open enventory ist hier schon installiert. Was soll geschehen?" "open enventory is already installed here. What should happen?")"
+	say "  1  $(t "Aktualisieren: Sicherung, neue Version holen, neu starten (Daten und Einstellungen bleiben)" "Update: backup, get the new version, restart (data and settings stay)")"
+	say "  2  $(t "Einstellungen ändern (Zugriff), ohne neue Version" "Change the settings (access), without a new version")"
+	say "  3  $(t "Status anzeigen" "Show the status")"
+	say "  4  $(t "Abbrechen" "Cancel")"
+	choice=$(ask_text "$(t "Auswahl [1]:" "Choice [1]:")")
+	case "${choice:-1}" in
+		1) cmd="update" ;;
+		2) cmd="install" ;;
+		3) cmd="status" ;;
+		*) say "$(t "Abgebrochen, nichts geändert." "Cancelled, nothing changed.")"; exit 0 ;;
+	esac
+fi
 
 case "$cmd" in
 	install) do_install ;;

@@ -1,7 +1,9 @@
 #!/bin/sh
 # open enventory - installation directly on a Linux server (without Docker): Ubuntu 24.04+ or Debian 12+
 #
-#   sudo sh install-native-linux.sh              guided installation (or change the settings)
+#   sudo sh install-native-linux.sh              guided installation; where it is installed already, asks:
+#                                               update (default), change the settings, status or cancel
+#   sudo sh install-native-linux.sh install      guided installation or change the settings, without asking that
 #   sudo sh install-native-linux.sh update       back up, get the new version, apply it
 #   sudo sh install-native-linux.sh status       is open enventory running?
 #   sudo sh install-native-linux.sh backup       back up the database into backups/
@@ -28,6 +30,7 @@ APACHE_CONF=/etc/apache2/conf-available/open-enventory.conf
 APACHE_SITE=/etc/apache2/sites-available/open-enventory.conf
 
 cmd="install"
+cmd_given=0
 dir=""
 assume_yes=0
 import_file=""
@@ -52,8 +55,8 @@ ask_yes() { # ask_yes QUESTION DEFAULT(y/n) -> 0 for yes
 
 while [ $# -gt 0 ]; do
 	case "$1" in
-		install|update|status|backup) cmd="$1" ;;
-		import) cmd="import"; if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then import_file="$2"; shift; fi ;;
+		install|update|status|backup) cmd="$1"; cmd_given=1 ;;
+		import) cmd="import"; cmd_given=1; if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then import_file="$2"; shift; fi ;;
 		--replace) import_opts="$import_opts --replace" ;;
 		--target|--db) [ $# -ge 2 ] || die "$1 needs a database name"; import_opts="$import_opts $1 $2"; shift ;;
 		--dir) [ $# -ge 2 ] || die "--dir needs a folder"; dir="$2"; shift ;;
@@ -433,6 +436,24 @@ do_import() {
 	done
 	[ "$code" = 0 ] || die "$(t "Import nicht abgeschlossen; aus der Sicherung wiederherstellbar" "import not completed; restorable from the backup") ($code)"
 }
+
+# called without a command where open enventory is installed already: asked what to do, updating is the
+# default (with a command or --yes nothing is asked, as before)
+if [ "$cmd_given" = 0 ] && interactive && [ -r "$CONF" ]; then
+	say ""
+	say "$(t "open enventory ist hier schon installiert. Was soll geschehen?" "open enventory is already installed here. What should happen?")"
+	say "  1  $(t "Aktualisieren: Sicherung, neue Version holen, anwenden (Daten und Einstellungen bleiben)" "Update: backup, get the new version, apply it (data and settings stay)")"
+	say "  2  $(t "Einstellungen ändern (Pfad, Zugriff, Vorschaubilder, Sicherung), ohne neue Version" "Change the settings (path, access, previews, backups), without a new version")"
+	say "  3  $(t "Status anzeigen" "Show the status")"
+	say "  4  $(t "Abbrechen" "Cancel")"
+	choice=$(ask_value "$(t "Auswahl" "Choice")" 1)
+	case "$choice" in
+		1) cmd="update" ;;
+		2) cmd="install" ;;
+		3) cmd="status" ;;
+		*) say "$(t "Abgebrochen, nichts geändert." "Cancelled, nothing changed.")"; exit 0 ;;
+	esac
+fi
 
 case "$cmd" in
 	install) do_install ;;

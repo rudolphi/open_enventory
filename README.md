@@ -74,7 +74,7 @@ Derselbe Container wie auf dem Arbeitsplatzrechner. Der Installer fragt im Termi
 
 **Backup:** `sudo sh install-docker-linux.sh backup` (oder `tools/backup.sh`) sichert alle Datenbanken samt der Benutzerkonten nach `backups/open-enventory-<Datum>.sql.gz`; nachts automatisch mit `--backup-cron`. Den Ordner `backups/` zusätzlich auf einen anderen Rechner sichern. Zurückspielen: `gunzip -c backups/<Datei> | docker compose exec -T open-enventory mariadb -u root`.
 
-**Update:** `sudo sh install-docker-linux.sh update` erstellt zuerst ein Backup, holt `main` vom GitLab-Repository und baut den Container neu. **Status:** `sudo sh install-docker-linux.sh status`.
+**Update:** `sudo sh install-docker-linux.sh update` erstellt zuerst ein Backup, holt `main` vom GitLab-Repository und baut den Container neu. Ruft man den Installer ohne Befehl auf, wo open enventory schon läuft, fragt er, was geschehen soll; Enter wählt das Update. **Status:** `sudo sh install-docker-linux.sh status`.
 
 ## Installation direkt auf einem Linux-Server (ohne Docker)
 
@@ -92,7 +92,7 @@ Der Projektordner muss für den Webserver lesbar sein, also z. B. `/opt/open-env
 3. **Vorschaubilder** für PDF- und TIFF-Anhänge (Ghostscript, Poppler, ImageMagick).
 4. **Nächtliche Sicherung** um 02:15 nach `backups/`.
 
-Nach einer Zusammenfassung installiert er die Pakete und übernimmt die PHP- und MariaDB-Einstellungen des Docker-Containers (`/etc/php/<Version>/*/conf.d/99-open-enventory.ini`, `/etc/mysql/mariadb.conf.d/99-open-enventory.cnf`). Außerdem schreibt er die Apache-Konfiguration `open-enventory.conf`. Danach öffnet man die angezeigte Adresse und legt das Administrator-Passwort fest, wie bei Docker. Bis dahin richtet `open-enventory-setup.service` die Einrichtungsseite bei jedem Start neu ein. Die Antworten liegen in `/etc/open-enventory/install.conf` (ohne Passwörter). Ein erneuter Aufruf des Installers ändert die Einstellungen, `--yes` übernimmt die bisherigen. Die Ausgabe bleibt kurz, Details stehen in `install.log`, bei einem Fehler zeigt der Installer den Weg dorthin.
+Nach einer Zusammenfassung installiert er die Pakete und übernimmt die PHP- und MariaDB-Einstellungen des Docker-Containers (`/etc/php/<Version>/*/conf.d/99-open-enventory.ini`, `/etc/mysql/mariadb.conf.d/99-open-enventory.cnf`). Außerdem schreibt er die Apache-Konfiguration `open-enventory.conf`. Danach öffnet man die angezeigte Adresse und legt das Administrator-Passwort fest, wie bei Docker. Bis dahin richtet `open-enventory-setup.service` die Einrichtungsseite bei jedem Start neu ein. Die Antworten liegen in `/etc/open-enventory/install.conf` (ohne Passwörter). Ein erneuter Aufruf des Installers fragt, was geschehen soll: aktualisieren (Enter), Einstellungen ändern, Status oder abbrechen; `install` ändert die Einstellungen direkt, `--yes` übernimmt die bisherigen. Die Ausgabe bleibt kurz, Details stehen in `install.log`, bei einem Fehler zeigt der Installer den Weg dorthin.
 
 Weitere Befehle: `sudo sh install-native-linux.sh update` (Sicherung, `git pull`, Einstellungen neu anwenden), `status`, `backup` und `import DATEI` (siehe unten). Zurückspielen einer Sicherung: `gunzip -c backups/<Datei> | sudo mariadb -u root`. Für HTTPS z. B. `sudo apt install certbot python3-certbot-apache && sudo certbot --apache`.
 
