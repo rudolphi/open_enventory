@@ -241,7 +241,10 @@ echo getHelperTop().
 	"<div id=\"browsenav\">".
 	getAlignTable(
 		array("<table class=\"noborder\"><tbody><tr><td><a href=\"Javascript:prepareSubmitForms(); submitForm(&quot;main&quot;);\" class=\"imgButtonSm\"><img src=\"lib/save_sm.png\" border=\"0\"".getTooltip("save_changes")."></a></td><td><a href=\"Javascript:void resetSettings();\" class=\"imgButtonSm\"><img src=\"lib/del_sm.png\" border=\"0\"".getTooltip("reset_settings")."></a></td><td>".$message."</td></tr></tbody></table>"), 
-		array("<h1>".s("settings")."</h1>")
+		array("<h1>".s("settings")."</h1>"),
+		// the SPZ macro (editing spectra on this computer), always offered, also to install it again; this computer then
+		// counts as having it (lib/edit.js)
+		array("<a href=\"macro_installer.exe\" download onClick=\"spzMacroRemember();\" class=\"noprint\" style=\"font-weight:bold;white-space:nowrap\">".s("spz_install")."</a>")
 	).
 	"<table id=\"tab_bar\" cellspacing=\"0\"><tr>".
 	getEditViewTabs($table).

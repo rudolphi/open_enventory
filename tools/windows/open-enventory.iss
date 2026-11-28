@@ -56,6 +56,8 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 de.TaskDesktop=Verknüpfung auf dem Desktop
 de.TaskAutostart=Beim Anmelden an Windows im Hintergrund starten
+de.TaskSpzMacro=SPZ-Makro installieren (Spektren aus dem Laborjournal in MestReNova, Topspin, Chemstation usw. bearbeiten; Windows fragt nach Administratorrechten)
+de.SpzMacroRun=SPZ-Makro wird installiert ...
 de.Start=open enventory starten
 de.Stop=open enventory beenden
 de.ResetPassword=open enventory Passwort zurücksetzen
@@ -68,6 +70,8 @@ de.VCRuntimeFailed=Die Microsoft Visual C++ Laufzeit wurde nicht installiert. op
 de.DeleteData=Sollen auch die Datenbank und die Einstellungen gelöscht werden?%n%n%1%n%nNein = die Daten bleiben erhalten und werden bei einer neuen Installation wieder verwendet. Datensicherungen in "Dokumente\open enventory Datensicherung" bleiben in jedem Fall erhalten.
 en.TaskDesktop=Desktop shortcut
 en.TaskAutostart=Start in the background when signing in to Windows
+en.TaskSpzMacro=Install the SPZ macro (edit spectra from the lab journal in MestReNova, Topspin, Chemstation etc.; Windows asks for administrator rights)
+en.SpzMacroRun=Installing the SPZ macro ...
 en.Start=Start open enventory
 en.Stop=Stop open enventory
 en.ResetPassword=open enventory reset password
@@ -82,6 +86,8 @@ en.DeleteData=Also delete the database and settings?%n%n%1%n%nNo = the data are 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:TaskDesktop}"; Flags: unchecked
 Name: "autostart"; Description: "{cm:TaskAutostart}"; Flags: unchecked
+; used on this computer: spectra are edited here too, which needs the macro (its own installer, with .spz association)
+Name: "spzmacro"; Description: "{cm:TaskSpzMacro}"
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -98,6 +104,8 @@ Name: "{userdesktop}\open enventory"; Filename: "{#PS}"; Parameters: "{#OE("star
 Name: "{userstartup}\open enventory"; Filename: "{#PS}"; Parameters: "{#OE("start -NoBrowser -Quiet")}"; IconFilename: "{app}\open-enventory.ico"; WorkingDir: "{app}"; Tasks: autostart
 
 [Run]
+; shellexec: the macro's installer asks for administrator rights itself (this setup runs without them)
+Filename: "{app}\htdocs\macro_installer.exe"; StatusMsg: "{cm:SpzMacroRun}"; Tasks: spzmacro; Flags: shellexec waituntilterminated skipifdoesntexist
 Filename: "{#PS}"; Parameters: "{#OE("start")}"; Description: "{cm:RunNow}"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]

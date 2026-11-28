@@ -91,7 +91,8 @@ $trans_texts=array(
 	"trm_is_logged_in1","trm_is_logged_in2","trm_welcome1","trm_welcome2","trm_goodbye1","trm_goodbye2",
 	"fixed_costs","sonderchemikalien","lagerchemikalien","fixed_costs_share","flaschenmiete","days","name","amount","price","vat_rate","acc_no","beautifulCatNo","net_total","vat_sum","gross_total",
 	"missing1","missing2","additional1","additional2","instead_of","identical","fundamentally_different","reference_reaction","compare_rxn_disable","diagram_yield","diagram_gc_yield","product", 
-	"ask_global_discount","lagerpauschale","update_number_packages_text",  
+	"ask_global_discount","lagerpauschale","update_number_packages_text",
+	"spz_not_installed","spz_download_only","spz_install","spz_is_installed","cancel",  
 );
 
 // add reaction conditions
