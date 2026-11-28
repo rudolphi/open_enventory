@@ -24,10 +24,15 @@ along with open enventory.  If not, see <http://www.gnu.org/licenses/>.
 // MDL V3000 molfiles and RXN files (e.g. from VectorMol 2 with the setting "V3000") turned into V2000 before reading
 // (readMolfile, readRxnfile): everything else in open enventory (formula, SMILES, fingerprints, search, pictures) works
 // on V2000 as before. The stored text is not changed, so VectorMol 2 gets its V3000 back.
-// - a multi-centre bond (a metal bonded to a star atom that lists end points, ENDPTS: a pi ligand) becomes bonds of type
-//   8 from the metal to each end point, as VectorMol 2 writes pi ligands in V2000 ("any" form): the pictures show them
-//   with one bond to the ligand's middle again (lib_draw_molecule.php prepareComplexDisplay); the star atom goes
-// - coordinative (9) and hydrogen bonds (10) stay as they are (order 0, written back as read)
+// - a multi-centre bond (a metal bonded to a star atom that lists end points, ENDPTS: a pi ligand) becomes what VectorMol 2
+//   writes in V2000 ("classic", as lab journals have always held pi ligands), so that formula, SMILES, fingerprints and
+//   the search for metal-organic fragments (lib_molecule_metalorg.php) see the same molecule from V2000 and V3000:
+//   3 or more end points (Cp, arene, allyl): single bonds from the metal to each end point, single bonds within the
+//   ligand, a doublet radical on an end point dropped; 2 end points (olefin): no bond to the metal, the olefin as drawn;
+//   the star atom goes. Only the pictures show the pi ligand as drawn (one bond to its middle, Cp with a circle): the
+//   drawn bonds go along as M  ZZE lines into $molecule["display_bonds"], which nothing but the pictures uses
+// - coordinative bonds (9) as "any" (8) and hydrogen bonds (10) left out, as in VectorMol 2's V2000; the picture keeps
+//   hydrogen bonds (M  ZZE)
 // - charges, radicals and isotopes as M  CHG, M  RAD, M  ISO; R# with its R-group number as M  RGP; other labels (M, ALK)
 //   as C with the label as alias; S-groups are not taken over (residues are written out as atoms anyway)
 // More than 999 atoms or bonds: V2000 cannot hold them, the structure is read empty.
@@ -139,9 +144,12 @@ function v3000CtabToV2000($body,$title="") {
 			$bonds[]=array(intval($f[1]),intval($f[2]),intval($f[3]),v3000Keyed($f));
 		}
 	}
-	// multi-centre bonds: the metal bonded to each end point with type 8, the star atom dropped
+	// multi-centre bonds as VectorMol 2 writes them in V2000 ("classic"), the star atom dropped
+	// the picture keeps the drawing: its bonds go along as M  ZZE lines (id1, id2, order; 0 = to the metal), which only
+	// the pictures read (lib_draw_molecule.php applyDisplayBonds)
 	$drop=array();
 	$extra=array();
+	$display=array(); // [id1, id2, order]
 	foreach ($bonds as $k => $b) {
 		$ends=v3000List($b[3]["ENDPTS"]??"");
 		if (count($ends)<2) {
@@ -151,10 +159,25 @@ function v3000CtabToV2000($body,$title="") {
 		$metal=($star==$b[1])?$b[2]:$b[1];
 		$drop[$star]=true;
 		unset($bonds[$k]);
+		$ends=array_values(array_filter(array_unique($ends),function($e) use ($atoms) { return isset($atoms[$e]); }));
 		foreach ($ends as $e) {
-			if (isset($atoms[$e])) {
-				$extra[]=array(8,$metal,$e,array());
+			$display[]=array($metal,$e,0);
+		}
+		if (count($ends)<3) { // olefin: no bond to the metal
+			continue;
+		}
+		foreach ($bonds as $j => $lb) { // single bonds within the ligand
+			if (in_array($lb[1],$ends) && in_array($lb[2],$ends)) {
+				$display[]=array($lb[1],$lb[2],($lb[0]==4?1.5:$lb[0]));
+				$bonds[$j][0]=1;
+				unset($bonds[$j][3]["CFG"]);
 			}
+		}
+		foreach ($ends as $e) {
+			if (intval($atoms[$e][5]["RAD"]??0)==2) { // doublet radical at the end of an open ligand
+				unset($atoms[$e][5]["RAD"]);
+			}
+			$extra[]=array(1,$metal,$e,array());
 		}
 	}
 	$bonds=array_merge($bonds,$extra);
@@ -171,6 +194,13 @@ function v3000CtabToV2000($body,$title="") {
 			continue;
 		}
 		$type=($b[0]>=1 && $b[0]<=10)?$b[0]:8;
+		if ($type==10) { // hydrogen bond: VectorMol 2 leaves it out of V2000, the picture keeps it
+			$display[]=array($b[1],$b[2],0);
+			continue;
+		}
+		if ($type==9) { // coordinative: "any" (8) as in VectorMol 2's V2000
+			$type=8;
+		}
 		$stereo=0;
 		$cfg=intval($b[3]["CFG"]??0);
 		if ($type==1) {
@@ -220,6 +250,11 @@ function v3000CtabToV2000($body,$title="") {
 				$line.=" ".leftSpace($p[0],3)." ".leftSpace($p[1],3);
 			}
 			$out[]=$line;
+		}
+	}
+	foreach ($display as $d) {
+		if (isset($no[$d[0]]) && isset($no[$d[1]])) {
+			$out[]="M  ZZE ".$no[$d[0]]." ".$no[$d[1]]." ".$d[2];
 		}
 	}
 	$out[]="M  END";

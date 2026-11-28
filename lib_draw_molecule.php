@@ -503,6 +503,36 @@ function atomColourAlloc(& $im,$hex,$format) {
 // Sets on the molecule (a copy, from paintMoleculeIntoImage): "oe_hide" on bonds not drawn, "oe_plain" on bonds drawn as
 // a plain line; returns what is drawn in addition (molfile coordinates): lines to the middle of a pi ligand, the arc
 // across an allyl group, the circle (an ellipse for a ring drawn in perspective) of an aromatic ring.
+// pi ligands from V3000 (lib_molfile_v3000.php): the molecule is read as V2000 lab journals hold them (single bonds from
+// the metal to each atom of the ligand, an olefin without bond), the picture shows the drawing: the bonds to the metal
+// coordinative (order 0, drawn by prepareComplexDisplay as one bond to the ligand's middle), the ligand's own bonds as drawn
+function applyDisplayBonds(& $molecule) {
+	foreach (($molecule["display_bonds"]??array()) as $d) {
+		list($a1,$a2,$order)=$d;
+		$found=false;
+		for ($k=0,$kMax=arrCount($molecule[BONDS]);$k<$kMax;$k++) {
+			$b=& $molecule[BONDS][$k];
+			if (($b[ATOM1]==$a1 && $b[ATOM2]==$a2) || ($b[ATOM1]==$a2 && $b[ATOM2]==$a1)) {
+				$b[ORIG_BOND_ORDER]=$order;
+				$b[BOND_ORDER]=$order;
+				$b[STEREO]=0;
+				$found=true;
+			}
+			unset($b);
+		}
+		if (!$found && isset($molecule["atoms"][$a1]) && isset($molecule["atoms"][$a2])) {
+			$molecule[BONDS][]=array(
+				BOND_NO => arrCount($molecule[BONDS]),
+				ATOM1 => $a1,
+				ATOM2 => $a2,
+				BOND_ORDER => $order,
+				ORIG_BOND_ORDER => $order,
+				STEREO => 0,
+			);
+		}
+	}
+}
+
 function prepareComplexDisplay(& $molecule) {
 	$extras=array();
 	$n=arrCount($molecule["atoms"]??null);
@@ -778,6 +808,7 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 	}
 	unset($molecule[BONDS],$molecule["bondsFromNeighbours"]);
 	$molecule[BONDS]=$ownBonds;
+	applyDisplayBonds($molecule); // pi ligands from V3000 as drawn
 	renewBondsFromNeighbours($molecule);
 
 	transformMoleculeForDisplay($molecule);

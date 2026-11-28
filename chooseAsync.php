@@ -911,6 +911,15 @@ if (is_array($_REQUEST["molecule_UID"] ?? null)) {
 								)); // search packages as well for reactants, but not for products
 								// smiles LIKE BINARY ".fixStr($thisMolecule["smiles"]
 								
+								if (!empty($thisMolecule["display_bonds"])) {
+									// pi ligands drawn as such (V3000): keep the drawing, the inventory's molfile (same SMILES) has them as single bonds
+									foreach ($structure_data["molecule"] as $idx => $found) {
+										$found_molfile=removePipes($found["molfile_blob"]??"");
+										if (strpos($found_molfile,"M  ZZE")===false && !isV3000Molfile($found_molfile)) {
+											$structure_data["molecule"][$idx]["molfile_blob"]=addPipes($molfile_single);
+										}
+									}
+								}
 								if (!count($structure_data["molecule"])) {
 									$structure_data["molecule"][0]=array(
 										"molfile_blob" => addPipes($molfile_single), 

@@ -206,6 +206,11 @@ function combineMolecules(& $molecule, & $addMolecule) {
 		}
 	}
 	
+	// bonds as drawn in V3000 (pictures only) renumbered
+	foreach (($addMolecule["display_bonds"]??array()) as $d) {
+		$molecule["display_bonds"][]=array($d[0]+$inc,$d[1]+$inc,$d[2]);
+	}
+
 	// atome zusammenhängen
 	$molecule["atoms"]=arr_merge($molecule["atoms"],$addMolecule["atoms"]);
 	
@@ -762,6 +767,10 @@ function readMolfile($molfileStr,$paramHash=array()) {
 			// Assignmentzeile(n) am Ende einlesen
 			$molecule["atoms"][ $addline[2]-1 ]["assign"]=$addline[3];
 		break;
+		case "ZZE":
+			// a bond as drawn in V3000 (pi ligand), only for the pictures (lib_molfile_v3000.php, lib_draw_molecule.php)
+			$molecule["display_bonds"][]=array(intval($addline[2])-1,intval($addline[3])-1,floatval($addline[4]));
+		break;
 		case "ATT":
 			// Anknüpfungspunkt für Template
 			$molecule["att_atom"]=$addline[3];
@@ -1030,6 +1039,7 @@ function serializeMolecule($molecule) { // nicht byRef, sonst hängt es von der 
 	unset($molecule["fingerprints"]);
 	unset($molecule["smiles_stereo"]);
 	unset($molecule["smiles"]);
+	unset($molecule["display_bonds"]); // pictures only
 	return gzcompress(serialize($molecule));
 }
 
@@ -1310,6 +1320,10 @@ function getMolfileBody(& $molecule,$paramHash=array()) { // alles nach V2000
 		if ($molecule["atoms"][$a][IS_ISOTOPE]??false) {
 			$retval.="M  ISO".leftSpace("1",3)." ".leftSpace($a+1,3)." ".leftSpace(round($molecule["atoms"][$a][MASS]),3)."\n";
 		}
+	}
+	// pi ligands as drawn in V3000, for the pictures only (lib_molfile_v3000.php): kept when the molfile is written again
+	foreach (($molecule["display_bonds"]??array()) as $d) {
+		$retval.="M  ZZE ".($d[0]+1)." ".($d[1]+1)." ".$d[2]."\n";
 	}
 	for ($a=0,$aMax=arrCount($molecule["endlines"]??null);$a<$aMax;$a++) {
 		$retval.=$molecule["endlines"][$a]."\n";
