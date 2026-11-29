@@ -11,9 +11,10 @@ Von einfach nach aufwendig:
 | Einsatz | Weg |
 |---|---|
 | Eigener Windows-Rechner | [Eine Datei herunterladen und starten](#windows-eine-datei-starten): `open-enventory-setup-<Version>.exe`, ohne Administratorrechte. |
+| Eigener Mac | [Eine ZIP-Datei herunterladen, entpacken, Installer starten](#macos-eine-zip-datei-herunterladen-und-den-installer-starten): `open-enventory-mac-<Version>.zip`; richtet Docker Desktop mit ein. |
 | Linux-Server für eine Arbeitsgruppe | [`install-linux.sh` starten](#linux-server-install-linuxsh), Auswahl **1 – mit Docker**. Für den Zugriff im Netz einen Webserver mit HTTPS vorschalten. |
 | Linux-Server neben anderen Webseiten (Ubuntu 24.04+, Debian 12+) | [`install-linux.sh` starten](#linux-server-install-linuxsh), Auswahl **2 – direkt auf dem Server** (Apache, PHP, MariaDB aus den Paketquellen). |
-| Entwicklung, eigener Rechner mit Docker (auch macOS) | [Docker Compose von Hand](#docker-compose-von-hand). |
+| Entwicklung, eigener Rechner mit Docker | [Docker Compose von Hand](#docker-compose-von-hand). |
 | Bestehende open-enventory-Installation | Die neue Version daneben installieren und die [Daten übernehmen](#alte-installation-übernehmen-z-b-xampp-oder-linux-mit-php-7). |
 
 ## Windows: eine Datei starten
@@ -30,6 +31,16 @@ Das Setup installiert open enventory für den angemeldeten Benutzer, **ohne Admi
 Daten (Datenbank, Einstellungen, Logs) liegen in `%LOCALAPPDATA%\open-enventory` und bleiben beim Deinstallieren erhalten, wenn man es nicht anders wählt. Erreichbar ist open enventory nur vom eigenen Rechner. Vorschaubilder für PDF- und TIFF-Anhänge (Ghostscript, ImageMagick) fehlen unter Windows.
 
 **Bauen:** `powershell -ExecutionPolicy Bypass -File tools\windows\build.ps1` (braucht [Inno Setup 6](https://jrsoftware.org/isdl.php)). Die Komponenten werden heruntergeladen und gegen die SHA256-Werte in `build.ps1` geprüft; Ergebnis in `dist\`.
+
+## macOS: eine ZIP-Datei herunterladen und den Installer starten
+
+1. Unter [Releases](https://github.com/rudolphi/open_enventory/releases) beim neuesten Eintrag die Datei **`open-enventory-mac-<Version>.zip`** herunterladen (unter *Assets*). Zurzeit: [open-enventory-mac-2026.11.29.zip](https://github.com/rudolphi/open_enventory/releases/download/rub-2026.11.29/open-enventory-mac-2026.11.29.zip), eine Testversion aus diesem Branch.
+2. Die ZIP-Datei im Ordner *Downloads* doppelklicken; es entsteht der Ordner *open enventory*.
+3. Darin **`open enventory installieren.command`** mit der rechten Maustaste anklicken und *Öffnen* wählen (beim ersten Mal nötig, weil die Datei nicht von Apple signiert ist). Ein Terminal-Fenster führt durch die Installation.
+4. Fehlt Docker Desktop, fragt der Installer, ob er es für diesen Mac (Apple Silicon oder Intel) von docker.com laden und installieren soll, etwa 600 MB; macOS fragt dabei einmal nach Ihrem Passwort. Mit der Installation akzeptiert man die [Lizenz von Docker Desktop](https://www.docker.com/legal/docker-subscription-service-agreement/) (kostenlos für Bildung, Forschung und kleine Firmen).
+5. Am Ende öffnet sich der Browser: dort einmal das Administrator-Passwort (`root`) festlegen, zweimal eingeben.
+
+open enventory läuft dann in einem Container von Docker Desktop, erreichbar nur von diesem Mac (`http://localhost:8080`, ist der Port belegt, der nächste freie). Das Programm liegt in `~/open-enventory`, die Datenbank im Docker-Volume `open-enventory_oe-db`. **Später starten:** Programm *open enventory* (über Spotlight oder im Ordner *Programme* des Benutzers); es startet bei Bedarf auch Docker Desktop. **Beenden:** in Docker Desktop den Container *open-enventory* stoppen. **Update:** die neue ZIP-Datei genauso entpacken und den Installer noch einmal starten; die Daten bleiben. Gebaut wird das Paket mit `python tools/mac/build.py` (Ergebnis in `dist/`).
 
 ## Linux-Server: `install-linux.sh`
 
@@ -148,6 +159,7 @@ Das [Changelog](CHANGELOG.txt) enthält diese Version und die historischen Versi
 | `tools/regenerate_reaction_images.php` | zeichnet gespeicherte Struktur- und Reaktionsbilder neu (z. B. nach einem Import) |
 | `tools/migrate/` | `oe-export.sh` (Export alter Installationen), `oe-import.php` (Import mit Reparatur), `open-enventory-beispiel.sql.gz` (Beispieldatenbank) |
 | `install-linux.sh` | Linux-Installer: fragt, ob mit Docker oder direkt, und ruft dann `install-docker-linux.sh` bzw. `install-native-linux.sh` auf (Installation, Update, Status, Backup, Import) |
+| `tools/mac/` | Mac-Installer: `open enventory installieren.command` (richtet Docker Desktop ein, baut und startet den Container), `build.py` (packt `dist/open-enventory-mac-<Version>.zip`) |
 | `tools/windows/` | Windows-Installer: `build.ps1` (Komponenten, Prüfsummen), `open-enventory.iss` (Inno Setup), `runtime/oe.ps1` (Start, Stopp, Backup, Konfiguration) |
 | `tools/backup.sh` | Datenbank-Backup (alle Datenbanken, datiert, komprimiert) |
 

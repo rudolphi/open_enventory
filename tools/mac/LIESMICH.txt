@@ -1,0 +1,27 @@
+open enventory für macOS
+========================
+
+1. Diese ZIP-Datei entpacken (Doppelklick im Ordner Downloads).
+2. Im entpackten Ordner "open enventory installieren.command" mit der rechten Maustaste anklicken
+   und "Öffnen" wählen (beim ersten Mal nötig, weil die Datei nicht von Apple signiert ist).
+   Ein Terminal-Fenster öffnet sich und führt durch die Installation.
+3. Fehlt Docker Desktop, fragt das Skript, ob es geladen und installiert werden soll
+   (etwa 600 MB; macOS fragt einmal nach Ihrem Passwort).
+4. Am Ende öffnet sich der Browser: dort einmal das Administrator-Passwort (root) festlegen.
+
+Später starten: Programm "open enventory" (über Spotlight oder im Ordner Programme Ihres Benutzers).
+Update: die neue ZIP-Datei genauso entpacken und das Skript noch einmal starten; die Daten bleiben.
+
+
+open enventory for macOS
+========================
+
+1. Unpack this ZIP file (double-click it in Downloads).
+2. In the unpacked folder, right-click "open enventory installieren.command" and choose "Open"
+   (needed the first time, as the file is not signed by Apple). A Terminal window guides you.
+3. If Docker Desktop is missing, the script asks whether to download and install it
+   (about 600 MB; macOS asks for your password once).
+4. At the end the browser opens: choose the administrator password (root) there, once.
+
+Start it later: the app "open enventory" (Spotlight, or your user's Applications folder).
+Update: unpack the new ZIP file the same way and run the script again; the data stays.

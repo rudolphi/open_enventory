@@ -1,2 +1,4 @@
 # shell scripts run in Linux/containers: always LF, also in a Windows checkout
 *.sh text eol=lf
+# the macOS installer runs in Terminal: always LF
+*.command text eol=lf

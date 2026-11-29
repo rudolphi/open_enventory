@@ -1,0 +1,16 @@
+# open enventory on a Mac (Docker Desktop), as "open enventory installieren.command" sets it up: the program is
+# built into the image (no folder mounted), the database lives in the volume open-enventory_oe-db.
+# OE_PORT (in .env, written by the installer): where the web server listens, only this Mac (127.0.0.1).
+services:
+  open-enventory:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    ports:
+      - "${OE_PORT:-127.0.0.1:8080}:80"
+    volumes:
+      - oe-db:/var/lib/mysql
+    restart: unless-stopped
+
+volumes:
+  oe-db:
