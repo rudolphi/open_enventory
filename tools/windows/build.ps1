@@ -17,7 +17,7 @@ $ProgressPreference = "SilentlyContinue" # Invoke-WebRequest is very slow with t
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$AppSrc = Join-Path $Root "open_enventory_2026-11-27"
+$AppSrc = $Root # the application is the repository's root (as in rudolphi/open_enventory)
 $Cache = Join-Path $PSScriptRoot "cache"
 $Stage = Join-Path $PSScriptRoot "stage"
 $Dist = Join-Path $Root "dist"
@@ -67,9 +67,12 @@ $work = Join-Path $PSScriptRoot "work"
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory $work | Out-Null
 function Expand-Zip([string]$zip, [string]$dest) { [System.IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $Cache $zip), $dest) }
-function Copy-Tree([string]$from, [string]$to) {
-	# robocopy: fast, long paths; exit codes below 8 mean success
-	& robocopy.exe $from $to /E /NFL /NDL /NJH /NJS /NP /XD .svn | Out-Null
+function Copy-Tree([string]$from, [string]$to, [string[]]$skipDirs = @(), [string[]]$skipFiles = @()) {
+	# robocopy: fast, long paths; exit codes below 8 mean success. skipDirs: full paths; skipFiles: names in $from.
+	$xd = @(".svn") + $skipDirs
+	$xf = @($skipFiles | ForEach-Object { Join-Path $from $_ })
+	if ($xf.Count) { & robocopy.exe $from $to /E /NFL /NDL /NJH /NJS /NP /XD $xd /XF $xf | Out-Null }
+	else { & robocopy.exe $from $to /E /NFL /NDL /NJH /NJS /NP /XD $xd | Out-Null }
 	if ($LASTEXITCODE -ge 8) { throw "robocopy $from -> $to failed ($LASTEXITCODE)" }
 }
 
@@ -113,7 +116,9 @@ Copy-Item (Join-Path $pearEx.FullName "PEAR\Exception.php") "$Stage\pear\PEAR\"
 Copy-Item (Join-Path $pear.FullName "LICENSE*") "$Stage\pear\" -ErrorAction SilentlyContinue
 
 Step "open enventory"
-Copy-Tree $AppSrc "$Stage\htdocs"
+# the application without the repository's own folders and files (Docker, installers, tools, VectorMol 2 source)
+$notApp = @(".git", "docker", "tools", "vectormol2", "dist", "backups") | ForEach-Object { Join-Path $Root $_ }
+Copy-Tree $AppSrc "$Stage\htdocs" $notApp @("compose.yaml", "install-docker-linux.sh", "install-native-linux.sh", "README.md", "OFFENE-PUNKTE.md", "CHANGELOG.txt", ".dockerignore", ".gitignore", ".gitattributes")
 # next to htdocs, as in the container (/var/www/tools): import/export, sample database, redrawing of images
 New-Item -ItemType Directory "$Stage\tools\migrate" -Force | Out-Null
 Copy-Item (Join-Path $Root "tools\regenerate_reaction_images.php") "$Stage\tools\"

@@ -51,7 +51,7 @@ if ($file === "" || !is_file($file)) {
 // the application
 $app = $opt["app"] ?: (getenv("OE_APP_DIR") ?: "");
 if ($app === "") {
-	foreach (array("/var/www/html", __DIR__ . "/../../open_enventory_2026-11-27", __DIR__ . "/../../htdocs") as $c) {
+	foreach (array("/var/www/html", __DIR__ . "/../..", __DIR__ . "/../../open_enventory_2026-11-27", __DIR__ . "/../../htdocs") as $c) { // container, repository root, older checkout, portable Windows version
 		if (is_file($c . "/lib_import_backup.php")) { $app = $c; break; }
 	}
 }

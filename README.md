@@ -2,7 +2,7 @@
 
 open enventory (Chemikalieninventar und elektronisches Laborjournal, © Felix Rudolphi und Lukas Gooßen, AGPL v3) in der Version 2026-11-27, mit neuer Oberfläche und als Docker-Container lauffähig.
 
-Der erste Commit nach dem GitLab-README enthält das **unveränderte Original** von [sourceforge.net/projects/enventory](https://sourceforge.net/projects/enventory/). Alle Änderungen danach lassen sich als Diff dagegen lesen.
+Dieser Branch (`rub`) baut auf Felix Rudolphis Repository [rudolphi/open_enventory](https://github.com/rudolphi/open_enventory) auf: dessen Stand, ergänzt um die Korrekturen der SourceForge-Version 2026-10-29, die auf GitHub noch fehlten; darauf die Änderungen der Arbeitsgruppe Gooßen (Ruhr-Universität Bochum) als einzelne Commits. Die Anwendung liegt wie bei Felix an der Wurzel; Docker, Installer, Werkzeuge und der Quelltext von VectorMol 2 (`vectormol2/`) liegen daneben und werden nicht ausgeliefert.
 
 ## Welche Installation passt?
 
@@ -37,11 +37,11 @@ Derselbe Container wie auf dem Arbeitsplatzrechner. Der Installer fragt im Termi
 
 1. Das Repository klonen und `install-docker-linux.sh` aus dem Checkout starten. Auf Ubuntu kann das Skript die fehlenden Docker-Pakete (`docker.io` und `docker-compose-v2`) über die bereits konfigurierten APT-Quellen installieren. Auf anderen Linux-Distributionen müssen Docker Engine und Compose v2 bereits vorhanden sein. Ein Passwort wird nicht erzeugt: Nach dem Start zeigt das Skript die Adresse, beim ersten Aufruf im Browser legt man das Administrator-Passwort selbst fest.
    ```sh
-   git clone https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git
+   git clone -b rub https://github.com/rudolphi/open_enventory.git open-enventory
    cd open-enventory
    sudo sh install-docker-linux.sh --backup-cron
    ```
-   Bei einem vorhandenen Checkout genügt der letzte Befehl aus dessen Verzeichnis. Der Installer baut open enventory aus dem lokalen Unterordner `open_enventory_2026-11-27/`. Bei separat abgelegter Skriptdatei gibst du den vollständigen Projektordner mit `--dir` an.
+   Bei einem vorhandenen Checkout genügt der letzte Befehl aus dessen Verzeichnis. Der Installer baut open enventory aus dem Checkout (die Anwendung liegt an seiner Wurzel). Bei separat abgelegter Skriptdatei gibst du den vollständigen Projektordner mit `--dir` an.
 
    Bei jeder Installation und jedem Update prüft Docker auf ein aktuelles Ubuntu-Basisimage und baut den Container ohne Build-Cache. Apache, PHP und MariaDB werden dabei aus den Ubuntu-Paketquellen im Image installiert.
 
@@ -81,7 +81,7 @@ Derselbe Container wie auf dem Arbeitsplatzrechner. Der Installer fragt im Termi
 Für Ubuntu 24.04 oder neuer und Debian 12 oder neuer. Apache, PHP (8.2 oder neuer) und MariaDB kommen aus den Paketquellen der Distribution. Ein vorhandener Apache mit anderen Seiten und ein vorhandenes MariaDB werden mitbenutzt. Läuft nginx oder MySQL auf dem Server, verweist der Installer auf die Docker-Variante.
 
 ```sh
-sudo git clone https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git /opt/open-enventory
+sudo git clone -b rub https://github.com/rudolphi/open_enventory.git /opt/open-enventory
 sudo sh /opt/open-enventory/install-native-linux.sh
 ```
 
@@ -142,9 +142,10 @@ Das [Changelog](CHANGELOG.txt) enthält diese Version und die historischen Versi
 
 | Pfad | Inhalt |
 |---|---|
-| `open_enventory_2026-11-27/` | die Anwendung |
-| `open_enventory_2026-11-27/lib/theme/` | Skins (`themes.php`), Stylesheets, Liniensymbole, Schriften |
-| `open_enventory_2026-11-27/VecMol2/` | VectorMol 2 (Build) |
+| `/` (Wurzel) | die Anwendung, wie in Felix' Repository |
+| `lib/theme/` | Skins (`themes.php`), Stylesheets, Liniensymbole |
+| `VecMol2/` | VectorMol 2 (Build) |
+| `vectormol2/` | VectorMol 2 (Quelltext; Releases im Projekt der Arbeitsgruppe) |
 | `docker/`, `compose.yaml` | Container |
 | `tools/icons/` | erzeugt die Liniensymbole aus Lucide (`npm install`, `node build-icons.mjs`); eigene Symbole in `custom/` |
 | `tools/regenerate_reaction_images.php` | zeichnet gespeicherte Struktur- und Reaktionsbilder neu (z. B. nach einem Import) |
@@ -163,6 +164,6 @@ Ohne Docker: `OE_APP_DIR=/pfad/zu/open_enventory OE_DB_PASSWORD=... php tools/re
 
 ## Lizenz
 
-open enventory: GNU Affero General Public License v3 (siehe `open_enventory_2026-11-27/COPYING`). „open enventory“ ist eine eingetragene Marke von Felix Rudolphi und Lukas Gooßen. Lucide-Symbole: ISC. Schriften Instrument Sans und IBM Plex Mono: SIL Open Font License. VectorMol 2: Apache License 2.0.
+open enventory: GNU Affero General Public License v3 (siehe `COPYING`). „open enventory“ ist eine eingetragene Marke von Felix Rudolphi und Lukas Gooßen. Lucide-Symbole: ISC. VectorMol 2: Apache License 2.0.
 
 Der Windows-Installer enthält außerdem unverändert: Apache HTTP Server (Apache License 2.0, Build von Apache Lounge), PHP (PHP License 3.01), MariaDB (GPL v2, Quelltext unter [mariadb.org](https://mariadb.org/download/)), PEAR-Basisklassen (BSD), das CA-Zertifikatsbündel von curl/Mozilla (MPL 2.0). Die Lizenztexte liegen im Programmordner unter `licenses\`.

@@ -25,8 +25,11 @@
 # administrator chooses it on the first visit of the web page.
 set -eu
 
-REPO_HTTPS="https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git"
-REPO_SSH="git@gitlab.ruhr-uni-bochum.de:goossl6y/open-enventory.git"
+# The repository: Felix Rudolphi's on GitHub; checkouts from the group's earlier GitLab at the RUB update too.
+REPO_HTTPS="https://github.com/rudolphi/open_enventory.git"
+REPO_SSH="git@github.com:rudolphi/open_enventory.git"
+REPO_OLD_HTTPS="https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git"
+REPO_OLD_SSH="git@gitlab.ruhr-uni-bochum.de:goossl6y/open-enventory.git"
 
 cmd="install"
 cmd_given=0
@@ -257,7 +260,7 @@ choose_access() {
 
 do_install() {
 	[ -f "$dir/compose.yaml" ] && [ -f "$dir/docker/Dockerfile" ] &&
-		[ -f "$dir/open_enventory_2026-11-27/index.php" ] ||
+		[ -f "$dir/index.php" ] ||
 		die "$(t "die Programmdateien fehlen in" "the program files are missing in") $dir"
 	need_root
 	say ""
@@ -365,10 +368,12 @@ do_update() {
 	if [ -d "$dir/.git" ]; then
 		origin=$(git -C "$dir" remote get-url origin) || die "no Git remote named origin in $dir"
 		case "$origin" in
-			"$REPO_HTTPS"|"$REPO_SSH") ;;
-			*) die "origin does not point to the open enventory GitLab repository" ;;
+			"$REPO_HTTPS"|"$REPO_SSH"|"$REPO_OLD_HTTPS"|"$REPO_OLD_SSH") ;;
+			*) die "origin does not point to the open enventory repository" ;;
 		esac
-		run_step "$(t "Neue Version wird geholt" "Getting the new version")" git -C "$dir" pull --ff-only origin main
+		# the branch that is checked out (master, or a working branch such as rub)
+		branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD) || die "no branch checked out in $dir"
+		run_step "$(t "Neue Version wird geholt" "Getting the new version")" git -C "$dir" pull --ff-only origin "$branch"
 	fi
 	build_and_start
 	say "$(t "Update fertig." "Update done.")"

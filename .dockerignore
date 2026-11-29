@@ -4,3 +4,6 @@
 CHANGELOG.txt
 backups/
 tools/**/node_modules/
+.git
+vectormol2/
+dist/

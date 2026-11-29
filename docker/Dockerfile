@@ -22,7 +22,12 @@ COPY docker/entrypoint.sh /usr/local/bin/oe-entrypoint
 COPY tools/oe-setup-init.sh /usr/local/bin/oe-setup-init
 RUN chmod 755 /usr/local/bin/oe-entrypoint /usr/local/bin/oe-setup-init
 
-COPY open_enventory_2026-11-27/ /var/www/html/
+# The application is the repository's root (as in rudolphi/open_enventory); Docker, the installers, the tools and the
+# VectorMol 2 source next to it are not part of the web folder.
+COPY docker/apache-protect.conf /etc/apache2/conf-available/oe-protect.conf
+RUN a2enconf oe-protect
+COPY . /var/www/html/
+RUN cd /var/www/html && rm -rf docker tools vectormol2 dist backups compose.yaml install-*.sh *.md .dockerignore .gitignore .gitattributes
 
 EXPOSE 80
 VOLUME ["/var/lib/mysql"]

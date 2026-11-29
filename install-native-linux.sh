@@ -22,8 +22,11 @@
 # (tools/oe-setup-init.sh, run at boot by open-enventory-setup.service until then). Details: install.log.
 set -eu
 
-REPO_HTTPS="https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git"
-REPO_SSH="git@gitlab.ruhr-uni-bochum.de:goossl6y/open-enventory.git"
+# The repository: Felix Rudolphi's on GitHub; checkouts from the group's earlier GitLab at the RUB update too.
+REPO_HTTPS="https://github.com/rudolphi/open_enventory.git"
+REPO_SSH="git@github.com:rudolphi/open_enventory.git"
+REPO_OLD_HTTPS="https://gitlab.ruhr-uni-bochum.de/goossl6y/open-enventory.git"
+REPO_OLD_SSH="git@gitlab.ruhr-uni-bochum.de:goossl6y/open-enventory.git"
 CONF_DIR=/etc/open-enventory
 CONF=$CONF_DIR/install.conf
 APACHE_CONF=/etc/apache2/conf-available/open-enventory.conf
@@ -124,8 +127,9 @@ check_system() {
 	fi
 	have_apache=0; command -v apache2 >/dev/null 2>&1 && have_apache=1
 	have_mariadb=0; command -v mariadbd >/dev/null 2>&1 && have_mariadb=1
-	app=$(ls -d "$dir"/open_enventory_*/ 2>/dev/null | sort | tail -n 1)
-	app=${app%/}
+	# the application is the project folder itself (as in rudolphi/open_enventory); older checkouts held it in a
+	# subfolder open_enventory_<date>
+	if [ -f "$dir/index.php" ]; then app=$dir; else app=$(ls -d "$dir"/open_enventory_*/ 2>/dev/null | sort | tail -n 1); app=${app%/}; fi
 	[ -n "$app" ] && [ -f "$app/index.php" ] || die "$(t "die Programmdateien fehlen in" "the program files are missing in") $dir"
 }
 
@@ -262,7 +266,17 @@ configure() {
 	<RequireAny>
 		$require
 	</RequireAny>
+	# the repository's own files next to the application are not served
+	<FilesMatch \"^(compose\.yaml|install-.*\.sh|.*\.md|\.dockerignore|\.gitignore|\.gitattributes|\.env)$\">
+		Require all denied
+	</FilesMatch>
 </Directory>"
+	for d in .git docker tools vectormol2 backups dist; do
+		directory="$directory
+<Directory \"$app/$d\">
+	Require all denied
+</Directory>"
+	done
 	a2enmod -q "php$v" >/dev/null 2>&1 || true
 	if [ "$OE_PATH" = "/" ]; then
 		# open enventory is the main site
@@ -383,8 +397,10 @@ do_update() {
 	run_step "$(t "Sicherung vor dem Update" "Backup before the update")" sh "$dir/tools/backup.sh"
 	if [ -d "$dir/.git" ]; then
 		origin=$(git -C "$dir" remote get-url origin) || die "no Git remote named origin in $dir"
-		case "$origin" in "$REPO_HTTPS"|"$REPO_SSH") ;; *) die "origin does not point to the open enventory GitLab repository" ;; esac
-		run_step "$(t "Neue Version wird geholt" "Getting the new version")" git -C "$dir" pull --ff-only origin main
+		case "$origin" in "$REPO_HTTPS"|"$REPO_SSH"|"$REPO_OLD_HTTPS"|"$REPO_OLD_SSH") ;; *) die "origin does not point to the open enventory repository" ;; esac
+		# the branch that is checked out (master, or a working branch such as rub)
+		branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD) || die "no branch checked out in $dir"
+		run_step "$(t "Neue Version wird geholt" "Getting the new version")" git -C "$dir" pull --ff-only origin "$branch"
 	fi
 	check_system # the program folder may have a new version name
 	run_step "$(t "Pakete werden aktualisiert" "Updating packages")" install_packages

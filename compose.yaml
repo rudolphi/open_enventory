@@ -18,7 +18,7 @@ services:
     volumes:
       - oe-db:/var/lib/mysql
       # The code folder is mounted: edits and "git pull" show up without rebuilding the image.
-      - ./open_enventory_2026-11-27:/var/www/html
+      - .:/var/www/html
       # Maintenance scripts (tools/regenerate_reaction_images.php), read-only.
       - ./tools:/var/www/tools:ro
     restart: unless-stopped
