@@ -267,7 +267,7 @@ configure() {
 		$require
 	</RequireAny>
 	# the repository's own files next to the application are not served
-	<FilesMatch \"^(compose\.yaml|install-.*\.sh|.*\.md|\.dockerignore|\.gitignore|\.gitattributes|\.env)$\">
+	<FilesMatch \"^(compose\.yaml|install-.*\.sh|.*\.md|.*\.log|\.dockerignore|\.gitignore|\.gitattributes|\.env)$\">
 		Require all denied
 	</FilesMatch>
 </Directory>"
