@@ -1388,7 +1388,7 @@ WHERE chemical_storage_id=".fixNull($pk).";";
 		$_REQUEST["cas_nr"]=makeCAS($_REQUEST["cas_nr"]??"");
 		
 		// Analyze molfile
-		$moldata=removePipes($_REQUEST["molfile_blob"]??""); // store only valid molfiles
+		$moldata=molfileForStorage($_REQUEST["molfile_blob"]??""); // store only valid molfiles, V2000 (V3000 from VectorMol 2 with its drawing in M  ZZE)
 		$molecule_search=readMolfile($moldata,array() ); // for  fingerprinting and serialisation
 		$_REQUEST["smiles"]=$molecule_search["smiles"]??null;
 		$_REQUEST["smiles_stereo"]=$molecule_search["smiles_stereo"]??null;
@@ -2221,7 +2221,7 @@ WHERE chemical_storage_id=".fixNull($pk).";";
 				if (getDesiredAction($list_int_name,$UID)=="del") {
 					continue;
 				}
-				$molfile_blob=getValueUID($list_int_name,$UID,"molfile_blob");
+				$molfile_blob=molfileForStorage(getValueUID($list_int_name,$UID,"molfile_blob")); // V2000, as stored
 				$text=$b;
 				if ($a==0) {
 					$text=numToLett($text);
@@ -2310,7 +2310,7 @@ WHERE chemical_storage_id=".fixNull($pk).";";
 				$pk2=getValueUID($list_int_name,$UID,"reaction_chemical_id");
 				
 				// handle molfile, always needed for retention times
-				$moldata=removePipes(getValueUID($list_int_name,$UID,"molfile_blob")); // store only valid molfiles
+				$moldata=molfileForStorage(getValueUID($list_int_name,$UID,"molfile_blob")); // store only valid molfiles, V2000 (V3000 from VectorMol 2 with its drawing in M  ZZE)
 				$molecule_search=readMolfile($moldata,array() ); // for  fingerprinting and serialisation
 					
 				switch(getDesiredAction($list_int_name,$UID)) {
