@@ -13,8 +13,8 @@
 #     the users keep their passwords in the new installation
 # The old installation is only read, nothing is changed.
 # Then copy the file to the new installation and import it there:
-#   Linux:   sudo sh install-docker-linux.sh import <file>
-#   Windows: Start menu "open enventory Daten übernehmen"
+#   Linux:   sudo sh install-linux.sh import <file>
+#   Windows: in the browser as root, Einstellungen -> Datenmanagement -> Datensicherung einspielen
 set -eu
 
 host="localhost"

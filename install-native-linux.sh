@@ -42,6 +42,8 @@ import_opts=""
 case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) de=1 ;; *) de=0 ;; esac
 t() { if [ "$de" = 1 ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 say() { printf '%s\n' "$*"; }
+# The command to tell users: install-linux.sh (which passes on to this script) when it is there.
+me() { if [ -f "${dir:-.}/install-linux.sh" ]; then printf '%s' "${dir:-.}/install-linux.sh"; else printf '%s' "$0"; fi; }
 die() { printf '\n%s %s\n' "$(t "Fehler:" "Error:")" "$*" >&2; exit 1; }
 
 interactive() { [ "$assume_yes" = 0 ] && [ -r /dev/tty ] && [ -w /dev/tty ]; }
@@ -74,7 +76,7 @@ dir=${dir:-$(dirname "$0")}
 dir=$(CDPATH= cd "$dir" 2>/dev/null && pwd) || die "project folder does not exist"
 log="$dir/install.log"
 
-need_root() { [ "$(id -u)" = 0 ] || die "$(t "bitte mit sudo starten:" "please run with sudo:") sudo sh $0 $cmd"; }
+need_root() { [ "$(id -u)" = 0 ] || die "$(t "bitte mit sudo starten:" "please run with sudo:") sudo sh $(me) $cmd"; }
 
 log_link() {
 	if [ -t 1 ]; then printf '\033]8;;file://%s%s\033\\%s\033]8;;\033\\' "$(hostname 2>/dev/null)" "$log" "$log"; else printf '%s' "$log"; fi
@@ -115,15 +117,15 @@ check_system() {
 	case "${ID:-}" in
 		ubuntu) [ "${major:-0}" -ge 24 ] 2>/dev/null || die "$(t "Ubuntu 24.04 oder neuer nötig (hier:" "Ubuntu 24.04 or newer needed (here:") ${PRETTY_NAME:-?})" ;;
 		debian) [ "${major:-0}" -ge 12 ] 2>/dev/null || die "$(t "Debian 12 oder neuer nötig (hier:" "Debian 12 or newer needed (here:") ${PRETTY_NAME:-?})" ;;
-		*) die "$(t "nur Ubuntu und Debian; sonst bitte install-docker-linux.sh verwenden" "only Ubuntu and Debian; otherwise please use install-docker-linux.sh") (${PRETTY_NAME:-?})" ;;
+		*) die "$(t "nur Ubuntu und Debian; sonst bitte mit Docker installieren (install-linux.sh, Auswahl 1)" "only Ubuntu and Debian; otherwise please install with Docker (install-linux.sh, choice 1)") (${PRETTY_NAME:-?})" ;;
 	esac
 	os_name=${PRETTY_NAME:-$ID $VERSION_ID}
 	# another web server on port 80, or Oracle MySQL instead of MariaDB: better the Docker installation
 	if command -v nginx >/dev/null 2>&1 && ! command -v apache2 >/dev/null 2>&1; then
-		die "$(t "auf diesem Server läuft nginx; bitte install-docker-linux.sh verwenden (eigener Port, nginx davor)" "nginx runs on this server; please use install-docker-linux.sh (own port, nginx in front)")"
+		die "$(t "auf diesem Server läuft nginx; bitte mit Docker installieren (install-linux.sh, Auswahl 1) (eigener Port, nginx davor)" "nginx runs on this server; please install with Docker (install-linux.sh, choice 1) (own port, nginx in front)")"
 	fi
 	if dpkg -s mysql-server >/dev/null 2>&1 || dpkg -s mysql-community-server >/dev/null 2>&1; then
-		die "$(t "auf diesem Server ist MySQL installiert, open enventory braucht MariaDB; bitte install-docker-linux.sh verwenden" "MySQL is installed on this server, open enventory needs MariaDB; please use install-docker-linux.sh")"
+		die "$(t "auf diesem Server ist MySQL installiert, open enventory braucht MariaDB; bitte mit Docker installieren (install-linux.sh, Auswahl 1)" "MySQL is installed on this server, open enventory needs MariaDB; please install with Docker (install-linux.sh, choice 1)")"
 	fi
 	have_apache=0; command -v apache2 >/dev/null 2>&1 && have_apache=1
 	have_mariadb=0; command -v mariadbd >/dev/null 2>&1 && have_mariadb=1
@@ -386,7 +388,7 @@ do_install() {
 	fi
 	say ""
 	[ "$OE_ACCESS" = local ] || say "$(t "Hinweis: Ohne HTTPS werden Anmeldungen unverschlüsselt übertragen; HTTPS einrichten: siehe README." "Note: without HTTPS, logins travel unencrypted; setting up HTTPS: see README.")"
-	say "($(t "Updates, Backups, Import und Einstellungen ändern:" "Updates, backups, import and changing the settings:") sudo sh $0 --help)"
+	say "($(t "Updates, Backups, Import und Einstellungen ändern:" "Updates, backups, import and changing the settings:") sudo sh $(me) --help)"
 }
 
 do_update() {
@@ -424,12 +426,12 @@ do_status() {
 do_import() {
 	need_root
 	load_conf
-	[ -n "$import_file" ] || die "$(t "welche Datei?" "which file?") sudo sh $0 import FILE"
+	[ -n "$import_file" ] || die "$(t "welche Datei?" "which file?") sudo sh $(me) import FILE"
 	[ -f "$import_file" ] || die "$(t "Datei nicht gefunden:" "file not found:") $import_file"
 	setup_pending && die "$(t "zuerst die Webseite öffnen und das Administrator-Passwort festlegen" "first open the web page and choose the administrator password")"
 	db_password="${OE_DB_PASSWORD:-}"
 	if [ -z "$db_password" ]; then
-		[ -r /dev/tty ] || die "OE_DB_PASSWORD=... sh $0 import FILE"
+		[ -r /dev/tty ] || die "OE_DB_PASSWORD=... sh $(me) import FILE"
 		printf '%s ' "$(t "Administrator-Passwort (root) von open enventory:" "Administrator (root) password of open enventory:")" > /dev/tty
 		stty -echo < /dev/tty 2>/dev/null || true
 		read -r db_password < /dev/tty || db_password=""

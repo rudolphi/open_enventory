@@ -47,6 +47,8 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) de=1 ;; *) de=0 ;; esac
 t() { if [ "$de" = 1 ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 
 say() { printf '%s\n' "$*"; }
+# The command to tell users: install-linux.sh (which passes on to this script) when it is there.
+me() { if [ -f "${dir:-.}/install-linux.sh" ]; then printf '%s' "${dir:-.}/install-linux.sh"; else printf '%s' "$0"; fi; }
 die() { printf '\n%s %s\n' "$(t "Fehler:" "Error:")" "$*" >&2; exit 1; }
 
 # questions also work with "curl ... | sh" (stdin is the script then)
@@ -86,7 +88,7 @@ dir=$(CDPATH= cd "$dir" 2>/dev/null && pwd) || die "project folder does not exis
 log="$dir/install.log"
 
 need_root() {
-	[ "$(id -u)" = 0 ] || die "$(t "bitte mit sudo starten:" "please run with sudo:") sudo sh $0 $cmd"
+	[ "$(id -u)" = 0 ] || die "$(t "bitte mit sudo starten:" "please run with sudo:") sudo sh $(me) $cmd"
 }
 
 # run a step quietly: one line with the label, dots while it runs, the details in install.log;
@@ -309,12 +311,12 @@ do_install() {
 		say "$(t "Von anderen Rechnern: einen Webserver mit HTTPS davorsetzen (README) oder neu installieren und 2 wählen." "From other computers: put a web server with HTTPS in front (README) or install again and choose 2.")"
 	fi
 	if [ "$backup_cron" = 1 ]; then say "$(t "Backup jede Nacht um 02:15 nach" "Backup every night at 02:15 into") $dir/backups"; fi
-	say "($(t "Backups, Updates und Import:" "Backups, updates and import:") sudo sh $0 --help)"
+	say "($(t "Backups, Updates und Import:" "Backups, updates and import:") sudo sh $(me) --help)"
 }
 
 do_import() {
 	[ -f "$dir/compose.yaml" ] || die "no installation in $dir (use --dir)"
-	[ -n "$import_file" ] || die "$(t "welche Datei?" "which file?") sudo sh $0 import FILE"
+	[ -n "$import_file" ] || die "$(t "welche Datei?" "which file?") sudo sh $(me) import FILE"
 	[ -f "$import_file" ] || die "$(t "Datei nicht gefunden:" "file not found:") $import_file"
 	check_docker
 	wait_ready
@@ -325,7 +327,7 @@ do_import() {
 	# (older installations: OE_ROOT_PASSWORD from .env; scripts: OE_DB_PASSWORD in the environment)
 	db_password="${OE_DB_PASSWORD:-$(env_value OE_ROOT_PASSWORD)}"
 	if [ -z "$db_password" ]; then
-		[ -r /dev/tty ] || die "OE_DB_PASSWORD=... sh $0 import FILE"
+		[ -r /dev/tty ] || die "OE_DB_PASSWORD=... sh $(me) import FILE"
 		printf '%s ' "$(t "Administrator-Passwort (root) von open enventory:" "Administrator (root) password of open enventory:")" > /dev/tty
 		stty -echo < /dev/tty 2>/dev/null || true
 		read -r db_password < /dev/tty || db_password=""
