@@ -54,13 +54,14 @@ let pendingByproduct = false;
 const SETTINGS_KEY = "vectormol2.settings";
 // bond, mark and ring: the choice each grouped button shows (BOND_CHOICES, MARK_CHOICES, RING_CHOICES). lasso: the
 // Select tool's choice, made in its button's menu.
-// mdlFormat: what the lab journal gets (handOn): V2000, which every lab journal reads (π ligands as V2000 lab journals hold
-// them), or V3000 (π ligands as one bond to their middle, coordinative bonds as such); either is read. ?format=v2000 or
-// v3000 in the page's address (the lab journal's own setting) decides instead, and the setting is then shown, not chosen.
+// mdlFormat: what the lab journal gets (handOn): V3000 (the default: π ligands as one bond to their middle, coordinative
+// bonds as such; open enventory stores V2000 with the drawing in M  ZZE lines and hands V3000 back), or V2000, chosen by
+// hand, which every lab journal reads (π ligands as V2000 lab journals hold them); either is read. ?format=v2000 or v3000
+// in the page's address (a host that fixes it) decides instead, and the setting is then shown, not chosen.
 const settings: { colourAtoms: boolean; lasso: boolean; showHelpOnStartup: boolean; bond: number; mark: number; ring: number; mdlFormat: "v2000" | "v3000" } =
-  { colourAtoms: true, lasso: false, showHelpOnStartup: true, bond: 0, mark: 0, ring: 0, mdlFormat: "v2000" };
+  { colourAtoms: true, lasso: false, showHelpOnStartup: true, bond: 0, mark: 0, ring: 0, mdlFormat: "v3000" };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")); } catch { /* no storage: defaults */ }
-if (settings.mdlFormat !== "v3000") settings.mdlFormat = "v2000";
+if (settings.mdlFormat !== "v2000") settings.mdlFormat = "v3000";
 const hostFormat = ((f) => (f === "v2000" || f === "v3000" ? f : undefined))(params.get("format")?.toLowerCase());
 const handOnFormat = () => hostFormat ?? settings.mdlFormat;
 const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* not kept */ } };
@@ -2040,7 +2041,7 @@ function buildSettings() {
   // Format handed on to the lab journal (handOn): chosen here, unless the lab journal sets it (?format=).
   const formatBox = Object.assign(document.createElement("fieldset"), { className: "setgroup" });
   formatBox.append(Object.assign(document.createElement("legend"), { textContent: T("Format for the lab journal", "Format für das Laborjournal") }));
-  for (const [value, text] of [["v2000", T("V2000 (every lab journal)", "V2000 (jedes Laborjournal)")], ["v3000", T("V3000 (η and coordinative bonds as such; only if the lab journal reads V3000)", "V3000 (η- und koordinative Bindungen als solche; nur wenn das Laborjournal V3000 liest)")]] as const) {
+  for (const [value, text] of [["v3000", T("V3000 (standard: η and coordinative bonds as drawn; open enventory keeps them)", "V3000 (Standard: η- und koordinative Bindungen wie gezeichnet; open enventory behält sie)")], ["v2000", T("V2000 (every lab journal, also older ones)", "V2000 (jedes Laborjournal, auch ältere)")]] as const) {
     const radio = Object.assign(document.createElement("input"), { type: "radio", name: "set-format", id: `set-format-${value}`, checked: handOnFormat() === value, disabled: !!hostFormat });
     radio.addEventListener("change", () => { if (radio.checked) { settings.mdlFormat = value; saveSettings(); } });
     const row = Object.assign(document.createElement("label"), { className: "setrow", htmlFor: radio.id });
