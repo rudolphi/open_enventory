@@ -10,7 +10,7 @@ Von einfach nach aufwendig:
 
 | Einsatz | Weg |
 |---|---|
-| Eigener Windows-Rechner | [Eine Datei starten](#windows-eine-datei-starten): `open-enventory-setup-<Version>.exe`, ohne Administratorrechte. |
+| Eigener Windows-Rechner | [Eine Datei herunterladen und starten](#windows-eine-datei-starten): `open-enventory-setup-<Version>.exe`, ohne Administratorrechte. |
 | Linux-Server für eine Arbeitsgruppe | [`install-linux.sh` starten](#linux-server-install-linuxsh), Auswahl **1 – mit Docker**. Für den Zugriff im Netz einen Webserver mit HTTPS vorschalten. |
 | Linux-Server neben anderen Webseiten (Ubuntu 24.04+, Debian 12+) | [`install-linux.sh` starten](#linux-server-install-linuxsh), Auswahl **2 – direkt auf dem Server** (Apache, PHP, MariaDB aus den Paketquellen). |
 | Entwicklung, eigener Rechner mit Docker (auch macOS) | [Docker Compose von Hand](#docker-compose-von-hand). |
@@ -18,12 +18,16 @@ Von einfach nach aufwendig:
 
 ## Windows: eine Datei starten
 
-`open-enventory-setup-<Version>.exe` doppelklicken. Das Setup installiert open enventory für den angemeldeten Benutzer, **ohne Administratorrechte**: Apache, PHP 8.5 und MariaDB 11.8 liegen im Programmordner (`%LOCALAPPDATA%\Programs\open-enventory`), es werden keine Dienste eingerichtet. Es prüft selbst, was da ist: eine schon installierte Version (dann wird es ein Update, die Daten bleiben), freie Ports (Web ab 8080, Datenbank ab 3307) und die Microsoft-VC++-Laufzeit (fehlt sie, installiert das Setup sie, und Windows fragt einmal nach Administratorrechten). Startmenü:
+1. Die Setup-Datei herunterladen: unter [Releases](https://github.com/rudolphi/open_enventory/releases) beim neuesten Eintrag die Datei **`open-enventory-setup-<Version>.exe`** anklicken (unter *Assets*). Zurzeit: [open-enventory-setup-2026.11.29.exe](https://github.com/rudolphi/open_enventory/releases/download/rub-2026.11.29/open-enventory-setup-2026.11.29.exe), eine Testversion aus diesem Branch. Nicht *Code → Download ZIP*: das ist der Quelltext, kein Setup.
+2. Die heruntergeladene Datei (im Ordner *Downloads*) doppelklicken. Windows SmartScreen warnt, weil das Setup nicht signiert ist: *Weitere Informationen → Trotzdem ausführen*.
+3. Dem Setup folgen (*Weiter*, *Installieren*). Am Ende ist *open enventory jetzt starten* angehakt: *Fertigstellen* klicken. Der Browser öffnet sich; dort einmal das Administrator-Passwort (`root`) festlegen, zweimal eingeben.
+
+Das Setup installiert open enventory für den angemeldeten Benutzer, **ohne Administratorrechte**: Apache, PHP 8.5 und MariaDB 11.8 liegen im Programmordner (`%LOCALAPPDATA%\Programs\open-enventory`), es werden keine Dienste eingerichtet. Es prüft selbst, was da ist: eine schon installierte Version (dann wird es ein Update, die Daten bleiben), freie Ports (Web ab 8080, Datenbank ab 3307) und die Microsoft-VC++-Laufzeit (fehlt sie, installiert das Setup sie, und Windows fragt einmal nach Administratorrechten). Startmenü:
 
 - **open enventory starten** – startet Datenbank und Webserver und öffnet den Browser. Beim ersten Start legt man im Browser das Administrator-Passwort (`root`) fest, zweimal eingeben; es wird nirgends gespeichert. Die erste Anmeldung öffnet das Datenmanagement.
 - **beenden**, **Status**, **Passwort zurücksetzen** (neues Administrator-Passwort im Browser festlegen; geht nur für den Windows-Benutzer, der installiert hat), **Datensicherung** (nach `Dokumente\open enventory Datensicherung`, gleiches Format wie `tools/backup.sh`).
 
-Daten (Datenbank, Einstellungen, Logs) liegen in `%LOCALAPPDATA%\open-enventory` und bleiben beim Deinstallieren erhalten, wenn man es nicht anders wählt. Erreichbar ist open enventory nur vom eigenen Rechner. Vorschaubilder für PDF- und TIFF-Anhänge (Ghostscript, ImageMagick) fehlen unter Windows. Das Setup ist nicht signiert, Windows SmartScreen warnt deshalb beim ersten Start („Weitere Informationen → Trotzdem ausführen“).
+Daten (Datenbank, Einstellungen, Logs) liegen in `%LOCALAPPDATA%\open-enventory` und bleiben beim Deinstallieren erhalten, wenn man es nicht anders wählt. Erreichbar ist open enventory nur vom eigenen Rechner. Vorschaubilder für PDF- und TIFF-Anhänge (Ghostscript, ImageMagick) fehlen unter Windows.
 
 **Bauen:** `powershell -ExecutionPolicy Bypass -File tools\windows\build.ps1` (braucht [Inno Setup 6](https://jrsoftware.org/isdl.php)). Die Komponenten werden heruntergeladen und gegen die SHA256-Werte in `build.ps1` geprüft; Ergebnis in `dist\`.
 
