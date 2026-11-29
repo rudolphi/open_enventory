@@ -10,8 +10,8 @@ const appLib = join(here, "../../open_enventory_2026-11-27/lib");
 const outDir = join(appLib, "theme/icons");
 const lucideDir = join(here, "node_modules/lucide-static/icons");
 
-// Colours from the Octet tokens (VectorMol 2). <img> cannot inherit currentColor, so each icon carries its colour.
-const COLOURS = { default: "#334155", danger: "#B42323", success: "#22775B", brand: "#213C99", disabled: "#CBD5E1" };
+// Colours from VectorMol 2's own palette (VectorMol 2.0). <img> cannot inherit currentColor, so each icon carries its colour.
+const COLOURS = { default: "#374151", danger: "#B3261E", success: "#2A8358", brand: "#24509E", disabled: "#D1D5DB" };
 
 const map = JSON.parse(readFileSync(join(here, "icon-map.json"), "utf8"));
 delete map._comment;

@@ -202,12 +202,14 @@ else { // download
 if ($format=="svg" && empty($_REQUEST["save"])) {
 	// modern skins: structures on white instead of the old blue page colour
 	require_once __DIR__."/lib/theme/themes.php";
-	// images stored before the switch to VectorMol 2's colours use the renderer's old primary colours
-	$oldAtomColours=array("#0000ff" => "#213C99", "#ff0000" => "#C42B2B", "#ff00ff" => "#22775B", "#bfbf00" => "#8A5A00");
+	// images stored earlier: the renderer's old primary colours, and the colours VectorMol 2 used up to 1.0.4
+	$oldAtomColours=array("#0000ff" => "#2A4DB3", "#ff0000" => "#CC2E2E", "#ff00ff" => "#2A8358", "#bfbf00" => "#9A6A00",
+		"#213C99" => "#2A4DB3", "#C42B2B" => "#CC2E2E", "#8A5A00" => "#9A6A00", "#B4500F" => "#C25E12", "#22775B" => "#2A8358",
+		"#9A3B1C" => "#A04722", "#940094" => "#8E1F95", "#B0475F" => "#B5506B", "#85622B" => "#8A6A35", "#6B35B8" => "#6E44B5");
 	if (($_COOKIE["oe_atom_colours"]??"1")==="0") {
 		// "Atome farbig" switched off in VectorMol 2's settings (copied to this cookie by every page): black atoms
 		require_once __DIR__."/lib_draw_molecule.php";
-		$colours=array_merge(array_keys($oldAtomColours),array_values(getAtomColourTable()),array("#6B35B8"));
+		$colours=array_merge(array_keys($oldAtomColours),array_values(getAtomColourTable()),array("#6E44B5"));
 		foreach ($colours as $c) {
 			$output=str_ireplace(array("fill=\"".$c."\"","stroke=\"".$c."\""),array("fill=\"#000000\"","stroke=\"#000000\""),$output);
 		}

@@ -474,9 +474,9 @@ function getImage($im,$colortransparent,$format) {
 // Element colours as in VectorMol 2 (src/main.ts ELEMENT_COLOURS), so the lab journal shows structures like its editor.
 function getAtomColourTable() {
 	return array(
-		"N" => "#213C99", "O" => "#C42B2B", "S" => "#8A5A00", "P" => "#B4500F",
-		"F" => "#22775B", "Cl" => "#22775B", "Br" => "#9A3B1C", "I" => "#940094",
-		"B" => "#B0475F", "Si" => "#85622B",
+		"N" => "#2A4DB3", "O" => "#CC2E2E", "S" => "#9A6A00", "P" => "#C25E12",
+		"F" => "#2A8358", "Cl" => "#2A8358", "Br" => "#A04722", "I" => "#8E1F95",
+		"B" => "#B5506B", "Si" => "#8A6A35",
 	);
 }
 
@@ -961,7 +961,7 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 	foreach (getAtomColourTable() as $symbol => $hex) {
 		$atomColors[$symbol]=atomColourAlloc($im,$hex,$format);
 	}
-	$metalColor=atomColourAlloc($im,"#6B35B8",$format);
+	$metalColor=atomColourAlloc($im,"#6E44B5",$format);
 	if (is_array($pse)) foreach ($pse as $symbol => $number) {
 		if (!isset($atomColors[$symbol]) && !in_array($symbol,getNonmetals())) {
 			$atomColors[$symbol]=$metalColor;

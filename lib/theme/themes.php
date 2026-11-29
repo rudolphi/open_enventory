@@ -9,24 +9,24 @@ define("OE_THEME_COOKIE", "oe_theme");
 define("OE_THEME_DEFAULT", "vectormol");
 
 function oeThemes() {
-	$light = array( // Octet / VectorMol 2 light tokens
-		"brand" => "#213C99", "brand-hover" => "#1A317F", "brand-mist" => "#DCE4F6", "link" => "#213C99",
-		"canvas" => "#FFFFFF", "surface" => "#F8FAFC", "surface-raised" => "#FFFFFF", "surface-sunken" => "#EEF2F8",
-		"row-hover" => "#F4F7FC", "hairline" => "#E2E8F0", "outline" => "#8190A5",
-		"ink" => "#0F172A", "ink-muted" => "#475569", "ink-faint" => "#64748B", "on-brand" => "#FFFFFF",
-		"select-blue" => "#5B83F1", "selection" => "rgba(63, 107, 255, 0.14)",
-		"success" => "#22775B", "warning" => "#8B4E18", "error" => "#B42323",
-		"shadow-float" => "0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.10)",
+	$light = array( // VectorMol 2's own light colours (VectorMol 2.0)
+		"brand" => "#24509E", "brand-hover" => "#1C4185", "brand-mist" => "#DDE6F5", "link" => "#24509E",
+		"canvas" => "#FFFFFF", "surface" => "#F6F8FB", "surface-raised" => "#FFFFFF", "surface-sunken" => "#ECF0F6",
+		"row-hover" => "#F2F5FA", "hairline" => "#DDE3EC", "outline" => "#8A96A8",
+		"ink" => "#111827", "ink-muted" => "#4B5563", "ink-faint" => "#6B7280", "on-brand" => "#FFFFFF",
+		"select-blue" => "#4E7DE6", "selection" => "rgba(78, 125, 230, 0.14)",
+		"success" => "#2A8358", "warning" => "#8F5318", "error" => "#B3261E",
+		"shadow-float" => "0 1px 3px rgba(17, 24, 39, 0.08), 0 10px 28px rgba(17, 24, 39, 0.12)",
 		"icon-filter" => "none",
 	);
-	$dark = array( // Octet / VectorMol 2 dark tokens
-		"brand" => "#7299FF", "brand-hover" => "#89ABFF", "brand-mist" => "#24335A", "link" => "#7299FF",
-		"canvas" => "#000B24", "surface" => "#0D1D40", "surface-raised" => "#142650", "surface-sunken" => "#000B24",
-		"row-hover" => "#1A2E5C", "hairline" => "#24335A", "outline" => "#6073A0",
-		"ink" => "#ECF0F8", "ink-muted" => "#AAB8D6", "ink-faint" => "#8494BD", "on-brand" => "#000E2F",
-		"select-blue" => "#4064CE", "selection" => "rgba(63, 107, 255, 0.30)",
-		"success" => "#46B993", "warning" => "#E6C5A8", "error" => "#EFA7A7",
-		"shadow-float" => "0 1px 2px rgba(0, 0, 0, 0.40), 0 8px 24px rgba(0, 0, 0, 0.45)",
+	$dark = array( // VectorMol 2's own dark colours (VectorMol 2.0)
+		"brand" => "#82A6FF", "brand-hover" => "#9BB8FF", "brand-mist" => "#26365C", "link" => "#82A6FF",
+		"canvas" => "#0A1226", "surface" => "#111B33", "surface-raised" => "#18233F", "surface-sunken" => "#0A1226",
+		"row-hover" => "#1C2A4A", "hairline" => "#2A3654", "outline" => "#6A7AA0",
+		"ink" => "#EDF1F8", "ink-muted" => "#A9B5CF", "ink-faint" => "#8A97B8", "on-brand" => "#0B1530",
+		"select-blue" => "#4A6FD4", "selection" => "rgba(78, 125, 230, 0.30)",
+		"success" => "#4DB892", "warning" => "#E8C9A9", "error" => "#F2A3A0",
+		"shadow-float" => "0 1px 3px rgba(0, 0, 0, 0.45), 0 10px 28px rgba(0, 0, 0, 0.5)",
 		"icon-filter" => "invert(1) hue-rotate(180deg) brightness(1.1)", // icons are drawn for light backgrounds
 	);
 	return array(
@@ -132,13 +132,17 @@ function oeThemeIsDark() {
 }
 
 function oeDarkStructureSvg($svg) {
-	$canvas = "#000B24"; // --canvas of the dark tokens: tables and the reaction field use it as ground
+	$canvas = "#0A1226"; // --canvas of the dark tokens: tables and the reaction field use it as ground
 	$map = array(
 		"#FFFFFF" => $canvas, // background and the boxes behind atom labels (they hide the bonds)
-		"#000000" => "#ECF0F8", // bonds, arrow, plus, labels, identifiers
-		"#213C99" => "#7299FF", "#C42B2B" => "#F28B8B", "#8A5A00" => "#E0B341", "#B4500F" => "#F2A464",
-		"#22775B" => "#46B993", "#9A3B1C" => "#EE9A7E", "#940094" => "#E68AE6", "#B0475F" => "#F5A3B5",
-		"#85622B" => "#E0BE8A", "#6B35B8" => "#C8B3E6",
+		"#000000" => "#EDF1F8", // bonds, arrow, plus, labels, identifiers
+		// the atom colours (VectorMol 2.0), and those of pictures stored up to VectorMol 2 1.0.4
+		"#2A4DB3" => "#82A6FF", "#CC2E2E" => "#F2A3A0", "#9A6A00" => "#E3B84E", "#C25E12" => "#F0A86E",
+		"#2A8358" => "#4DB892", "#A04722" => "#EBA084", "#8E1F95" => "#E28EE6", "#B5506B" => "#F2A6B8",
+		"#8A6A35" => "#E2C28F", "#6E44B5" => "#C9B6E8",
+		"#213C99" => "#82A6FF", "#C42B2B" => "#F2A3A0", "#8A5A00" => "#E3B84E", "#B4500F" => "#F0A86E",
+		"#22775B" => "#4DB892", "#9A3B1C" => "#EBA084", "#940094" => "#E28EE6", "#B0475F" => "#F2A6B8",
+		"#85622B" => "#E2C28F", "#6B35B8" => "#C9B6E8",
 	);
 	$search = array();
 	$replace = array();
