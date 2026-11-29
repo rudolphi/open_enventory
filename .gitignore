@@ -1,0 +1,6 @@
+node_modules
+# The finished build is kept (dist/VecMol2: copy it to the lab journal); anything else built is not.
+dist/*
+!dist/VecMol2/
+*.local
+.DS_Store

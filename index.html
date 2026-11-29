@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://pubchem.ncbi.nlm.nih.gov" />
+<title>VectorMol 2</title>
+</head>
+<body>
+<div id="app">
+  <div class="bar" id="bar"></div>
+  <div class="stage" id="stage"><svg id="canvas" tabindex="0" aria-label="Drawing"></svg></div>
+  <div class="status"><span id="note"></span></div>
+</div>
+<input type="file" id="file" accept=".mol,.sdf,.sd,.rxn,.cdxml,.skc" hidden />
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

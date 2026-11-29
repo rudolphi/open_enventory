@@ -1,0 +1,6 @@
+VectorMol 2
+Copyright 2026 Goossen group, Ruhr-Universität Bochum
+
+VectorMol 2 is the group's own: its engine (src/core/), its readers and writers (src/mdl.ts, src/v3000.ts,
+src/import/cdxml.ts, src/import/skc.ts), its template library and its icons. It contains no code of other projects.
+It keeps the interface of VectorMol (Felix Rudolphi, Sciformation Consulting GmbH) to the lab journal.

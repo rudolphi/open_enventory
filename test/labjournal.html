@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Laborjournal-Test</title>
+<style>
+  :root { color-scheme: light; --line: #E2E8F0; --ink: #0F172A; --muted: #475569; --blue: #2563EB; --red: #B91C1C; }
+  body { margin: 0; padding: 16px; background: #F8FAFC; color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 18px; }
+  p { margin: 0 0 12px; color: var(--muted); max-width: 900px; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; }
+  .col { flex: 1 1 380px; min-width: 0; }
+  iframe { width: 100%; height: 520px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  textarea { width: 100%; height: 470px; box-sizing: border-box; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: 12px ui-monospace, monospace; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+  button, select { height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
+  button.ok { border-color: var(--blue); background: var(--blue); color: #fff; }
+  #log { min-height: 1.5em; margin-top: 8px; color: var(--muted); }
+  #log.error { color: var(--red); }
+  dialog { width: min(560px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 10px; padding: 16px; color: var(--ink); }
+  dialog::backdrop { background: rgba(15, 23, 42, 0.35); }
+  dialog h2 { margin: 0 0 6px; font-size: 16px; }
+  dialog textarea { height: 220px; }
+</style>
+</head>
+<body>
+<h1>Laborjournal-Test für VectorMol 2</h1>
+<p>Diese Seite spielt das Laborjournal (wie <code>editWin.php</code> in open enventory): Sie lädt den Editor im iframe <code>JME</code>,
+übergibt ihm das Molfile rechts mit <code>setMolRxnfile()</code>, und „OK“ holt die Zeichnung mit <code>getMolRxnfile()</code> zurück ins Feld.
+Nur zum Testen; sie gehört nicht auf den Server.</p>
+<p><strong>Demo Laborjournal-Suche:</strong> im Suchfeld des Editors <code>GOZ-123</code> eingeben und Return drücken. Diese Seite
+antwortet an Stelle des Laborjournals (<code>labjournalSearch</code>) mit einem Fenster.</p>
+
+<div class="bar">
+  <label>Modus <select id="mode"><option value="mol">mol: Struktur</option><option value="rxn" selected>rxn: Reaktion</option><option value="tmpl">tmpl: Vorlage</option></select></label>
+  <label>Sprache <select id="lang"><option value="de" selected>de</option><option value="en">en</option></select></label>
+  <button type="button" id="reload">Editor neu laden</button>
+</div>
+
+<div class="row">
+  <div class="col"><iframe id="JME" title="VectorMol 2"></iframe></div>
+  <div class="col">
+    <textarea id="molfile" spellcheck="false" aria-label="Molfile im Laborjournal"></textarea>
+    <div class="bar">
+      <button type="button" id="send">Molfile an den Editor geben</button>
+      <button type="button" id="ok" class="ok">OK (Struktur übernehmen)</button>
+      <button type="button" id="example">Beispiel-Molfile</button>
+      <button type="button" id="template">Vorlage hinzufügen</button>
+    </div>
+    <div id="log" role="status"></div>
+  </div>
+</div>
+
+<!-- Stand-in for the lab journal's search (README: labjournalSearch). In open enventory this is no window: editWin.php
+     asks the server (for example lookupStructure.php?code=GOZ-123) and returns the product of that entry as a molfile. -->
+<dialog id="lookup">
+  <h2>Laborjournal (Demo): Anfrage <span id="lookupCode"></span></h2>
+  <p>Der Editor hat <code>labjournalSearch("<span id="lookupCode2"></span>")</code> aufgerufen. Hier würde das Laborjournal den Eintrag
+  suchen und das Produkt als Molfile zurückgeben. Dieses Molfile wird gesendet (änderbar):</p>
+  <textarea id="lookupMol" spellcheck="false" aria-label="Molfile, das das Laborjournal zurückgibt"></textarea>
+  <div class="bar">
+    <button type="button" class="ok" id="lookupSend">Molfile senden</button>
+    <button type="button" id="lookupNone">Nicht gefunden (leere Antwort)</button>
+    <button type="button" id="lookupError">Fehler senden</button>
+  </div>
+</dialog>
+
+<script>
+// As lib/rxnfile.js and editWin.php do it: wait for isReady, then setMolRxnfile; OK calls getMolRxnfile.
+const frame = document.getElementById("JME"), box = document.getElementById("molfile"), log = document.getElementById("log");
+const editor = () => frame.contentWindow;
+const say = (text, error) => { log.textContent = text; log.className = error ? "error" : ""; };
+const EXAMPLE = [
+  "Essigsäure", "  Laborjournal", "",
+  "  4  3  0  0  0  0  0  0  0  0999 V2000",
+  "    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0",
+  "    1.2990    0.7500    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0",
+  "    2.5981    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0",
+  "    1.2990    2.2500    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0",
+  "  1  2  1  0  0  0  0", "  2  3  1  0  0  0  0", "  2  4  2  0  0  0  0", "M  END", ""].join("\n");
+
+function load() {
+  const q = new URLSearchParams({ mode: document.getElementById("mode").value, lang: document.getElementById("lang").value, embedded: "true" });
+  frame.src = `../dist/VecMol2/index.html?${q}`;
+  say("Editor wird geladen …");
+}
+// Up to 40 tries, 300 ms apart, as editWin.php waits for the editor.
+function send() {
+  let tries = 0;
+  const attempt = () => {
+    const w = editor();
+    if (w && w.isReady) { w.setMolRxnfile(box.value); say(`Übergeben (setMolRxnfile, ${box.value.length} Zeichen).`); return; }
+    if (++tries >= 40) return say("Der Editor meldet sich nicht (isReady).", true);
+    setTimeout(attempt, 300);
+  };
+  attempt();
+}
+function ok() {
+  try {
+    const text = editor().getMolRxnfile();
+    box.value = text.replace(/\$\$\$\$$/m, "M  END\n"); // fixMolfile in lib/rxnfile.js
+    say(`Übernommen (getMolRxnfile): ${text.startsWith("$RXN") ? "RXN-Datei" : "Molfile"}, ${text.length} Zeichen.`);
+  } catch (e) {
+    // open enventory writes nothing then: the structure in the journal stays as it was.
+    say(`Nicht übernommen, das Laborjournal bleibt unverändert: ${e.message}`, true);
+  }
+}
+async function addTemplate() {
+  // As lib_applet.php sends one: the molfile compressed with zlib (PHP gzcompress), in base64.
+  const text = box.value.trim() ? box.value : EXAMPLE;
+  const zipped = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
+  await editor().addTemplate(btoa(String.fromCharCode(...zipped)));
+  say("Vorlage hinzugefügt: im Editor unter Vorlagen → Eigene Vorlagen.");
+}
+
+// The lab journal's structure search: the editor calls it for a code such as GOZ-123 and waits for the answer, the
+// product of that entry as a molfile ("" when there is none; an error when the lookup fails).
+const PRODUCT = [
+  "Ethylacetat", "  Laborjournal", "",
+  "  6  5  0  0  0  0  0  0  0  0999 V2000",
+  "    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0",
+  "    1.2990    0.7500    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0",
+  "    1.2990    2.2500    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0",
+  "    2.5981    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0",
+  "    3.8971    0.7500    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0",
+  "    5.1962    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0",
+  "  1  2  1  0  0  0  0", "  2  3  2  0  0  0  0", "  2  4  1  0  0  0  0", "  4  5  1  0  0  0  0", "  5  6  1  0  0  0  0", "M  END", ""].join("\n");
+const lookup = document.getElementById("lookup");
+function labjournalSearch(code) {
+  document.getElementById("lookupCode").textContent = document.getElementById("lookupCode2").textContent = code;
+  document.getElementById("lookupMol").value = PRODUCT;
+  say(`Editor fragt das Laborjournal nach ${code} (labjournalSearch).`);
+  lookup.showModal();
+  return new Promise((resolve, reject) => {
+    const done = (f) => () => { lookup.close(); f(); };
+    document.getElementById("lookupSend").onclick = done(() => { resolve(document.getElementById("lookupMol").value); say(`Molfile zu ${code} an den Editor gesendet.`); });
+    document.getElementById("lookupNone").onclick = done(() => { resolve(""); say(`Leere Antwort zu ${code} gesendet (nicht gefunden).`); });
+    document.getElementById("lookupError").onclick = done(() => { reject(new Error(`Eintrag ${code} ist nicht freigegeben (Demo-Fehler).`)); say(`Fehler zu ${code} gesendet.`); });
+    lookup.oncancel = () => { resolve(""); say(`Anfrage zu ${code} abgebrochen (leere Antwort).`); };
+  });
+}
+
+frame.addEventListener("load", () => {
+  // editWin.php would set this as it loads the editor, next to the templates (addTemplate).
+  editor().labjournalSearch = labjournalSearch;
+  say("Editor geladen.");
+  if (box.value.trim()) send();
+});
+document.getElementById("reload").addEventListener("click", load);
+document.getElementById("mode").addEventListener("change", load);
+document.getElementById("lang").addEventListener("change", load);
+document.getElementById("send").addEventListener("click", send);
+document.getElementById("ok").addEventListener("click", ok);
+document.getElementById("example").addEventListener("click", () => { box.value = EXAMPLE; send(); });
+document.getElementById("template").addEventListener("click", () => addTemplate().catch((e) => say(e.message, true)));
+box.value = EXAMPLE;
+load();
+</script>
+</body>
+</html>
