@@ -219,12 +219,18 @@ $dbOpts=""; foreach ($databases as $d) { $dbOpts.="<option".($d==$db_name?" sele
 // first login into a new database (main.php): a word of welcome and the choices
 if (!empty($_REQUEST["welcome"]) && getGVar("welcome_pending")) {
 	setGVar("welcome_pending",0);
+	$imp=dm_h(s("import_backup")); $tab=dm_h(s("import_tab_sep")); $dm=dm_h(s("data_management"));
 	echo "<div class=\"dm-card\" style=\"margin-bottom:14px\"><h3>".$t("Willkommen bei open enventory","Welcome to open enventory")."</h3><p>".
-		$t("Die Datenbank <b>".dm_h($db_name)."</b> ist angelegt. Wie möchten Sie anfangen?","The database <b>".dm_h($db_name)."</b> is ready. How would you like to start?")."</p><ul>".
-		"<li>".$t("<b>Daten übernehmen</b> aus einer alten Installation: unten unter Import, „".dm_h(s("import_backup"))."“.","<b>Take over data</b> from an old installation: below under Import, \"".dm_h(s("import_backup"))."\".")."</li>".
-		"<li>".$t("<b>Ausprobieren</b> mit der Beispieldatenbank: unten unter Beispieldaten.","<b>Try it out</b> with the sample database: below under sample data.")."</li>".
-		"<li>".$t("<b>Neu beginnen:</b> unter Einstellungen → Benutzer die Mitarbeiter anlegen, dann Laborjournale und Lager.","<b>Start fresh:</b> create the coworkers under Settings → Users, then lab journals and storages.")."</li>".
-		"</ul><p><small>".$t("Diese Seite ist jederzeit über „".dm_h(s("data_management"))."“ in der Kopfzeile erreichbar.","This page is always available through \"".dm_h(s("data_management"))."\" in the top bar.")."</small></p></div>";
+		$t("Die Datenbank <b>".dm_h($db_name)."</b> ist angelegt. So kommen Ihre Daten hinein:","The database <b>".dm_h($db_name)."</b> is ready. This is how your data get in:")."</p><ol>".
+		"<li>".$t("<b>Aus einer alten open-enventory-Installation</b> (z. B. XAMPP oder ein älterer Server): dort die Daten in eine Datei exportieren, am besten mit dem Skript <code>tools/migrate/oe-export.sh</code> (dann behalten alle Benutzer ihre Passwörter), sonst mit phpMyAdmin (<i>Exportieren</i>, Format SQL) oder <code>mysqldump</code>. Die Datei hier unter Import mit <b>„".$imp."“</b> hochladen (bis etwa 1 GB). open enventory bringt die Datenbank auf den aktuellen Stand, legt die Benutzer an und zeichnet Strukturen und Suchdaten neu.",
+			"<b>From an old open enventory installation</b> (e.g. XAMPP or an older server): export the data there into a file, best with the script <code>tools/migrate/oe-export.sh</code> (all users then keep their passwords), otherwise with phpMyAdmin (<i>Export</i>, format SQL) or <code>mysqldump</code>. Upload the file here under Import with <b>\"".$imp."\"</b> (up to about 1 GB). open enventory brings the database up to date, creates the users and redraws structures and search data.")."</li>".
+		"<li>".$t("<b>Aus einer anderen neuen Installation</b> (z. B. von der Windows-Version auf einen Server): dort unter ".$dm." → Export <b>Herunterladen</b>, die Datei hier genauso einspielen.",
+			"<b>From another new installation</b> (e.g. from the Windows version to a server): there under ".$dm." → Export <b>Download</b>, then import the file here the same way.")."</li>".
+		"<li>".$t("<b>Eine Chemikalienliste aus Excel:</b> in Excel als <i>Text (Tabstopp-getrennt)</i> speichern und hier unter Import mit <b>„".$tab."“</b> einlesen; die Spalten ordnet man beim Import zu.",
+			"<b>A chemicals list from Excel:</b> save it in Excel as <i>Text (tab delimited)</i> and read it in here under Import with <b>\"".$tab."\"</b>; the columns are assigned during the import.")."</li>".
+		"<li>".$t("<b>Neu beginnen:</b> unter Einstellungen → Benutzer die Mitarbeiter anlegen, dann Lager und Laborjournale.","<b>Start fresh:</b> create the coworkers under Settings → Users, then storages and lab journals.")."</li>".
+		"<li>".$t("<b>Erst ausprobieren:</b> unten unter Beispieldaten eine eigene Beispieldatenbank anlegen; Ihre Daten bleiben davon unberührt.","<b>Try it out first:</b> create a separate sample database below under sample data; your data stay untouched.")."</li>".
+		"</ol><p><small>".$t("Ersetzt ein Import eine vorhandene Datenbank, wird sie vorher gesichert. Diese Seite ist jederzeit über „".$dm."“ in der Kopfzeile erreichbar.","When an import replaces an existing database, it is backed up first. This page is always available through \"".$dm."\" in the top bar.")."</small></p></div>";
 }
 
 echo "<div class=\"dm-grid\">

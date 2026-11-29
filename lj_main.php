@@ -54,6 +54,9 @@ break;
 case "lab_journal":
 default:
 	$main_url=getLJstart();
+	if ($db_user==ROOT && getGVar("welcome_pending")) { // new database: data management first, as from the inventory (main.php)
+		$main_url="data_management.php?welcome=1&".getSelfRef(array("cached_query","dbs","~script~","table"));
+	}
 }
 
 echo "<title>".s("lab_journal_title")." ".$g_settings["organisation_name"]."
