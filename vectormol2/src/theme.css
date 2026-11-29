@@ -1,0 +1,70 @@
+/* VectorMol 2's colours and sizes. Light by default; dark when the system asks for it (or data-theme="dark"). */
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --brand: #24509E;
+  --brand-hover: #1C4185;
+  --on-brand: #FFFFFF;
+  --link: #24509E;
+  --canvas: #FFFFFF;
+  --surface: #F6F8FB;
+  --surface-raised: #FFFFFF;
+  --surface-sunken: #ECF0F6;
+  --hairline: #DDE3EC;
+  --ink: #111827;
+  --ink-muted: #4B5563;
+  --select-blue: #4E7DE6;
+  --backdrop: rgba(17, 24, 39, 0.18);
+  --error: #B3261E;
+  --shadow-float: 0 1px 3px rgba(17, 24, 39, 0.08), 0 10px 28px rgba(17, 24, 39, 0.12);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --brand: #82A6FF;
+    --brand-hover: #9BB8FF;
+    --on-brand: #0B1530;
+    --link: #82A6FF;
+    --canvas: #0A1226;
+    --surface: #111B33;
+    --surface-raised: #18233F;
+    --surface-sunken: #0A1226;
+    --hairline: #2A3654;
+    --ink: #EDF1F8;
+    --ink-muted: #A9B5CF;
+    --select-blue: #4A6FD4;
+    --backdrop: rgba(0, 0, 0, 0.5);
+    --error: #F2A3A0;
+    --shadow-float: 0 1px 3px rgba(0, 0, 0, 0.45), 0 10px 28px rgba(0, 0, 0, 0.5);
+  }
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --brand: #82A6FF;
+  --brand-hover: #9BB8FF;
+  --on-brand: #0B1530;
+  --link: #82A6FF;
+  --canvas: #0A1226;
+  --surface: #111B33;
+  --surface-raised: #18233F;
+  --surface-sunken: #0A1226;
+  --hairline: #2A3654;
+  --ink: #EDF1F8;
+  --ink-muted: #A9B5CF;
+  --select-blue: #4A6FD4;
+  --backdrop: rgba(0, 0, 0, 0.5);
+  --error: #F2A3A0;
+  --shadow-float: 0 1px 3px rgba(0, 0, 0, 0.45), 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+:root {
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  /* The drawing, as the ACS journals set structures (ACS Document 1996): pt */
+  --bond-length: 14.4pt;
+  --bond-width: 0.6pt;
+  --bond-bold: 2pt;
+  --bond-spacing: 18%;
+  --hash-spacing: 2.5pt;
+  --margin-width: 1.6pt;
+  --atom-label-font: Arial, Helvetica, sans-serif;
+  --atom-label-size: 10pt;
+}

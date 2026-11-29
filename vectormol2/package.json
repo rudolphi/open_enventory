@@ -1,0 +1,21 @@
+{
+  "name": "vectormol2",
+  "private": true,
+  "version": "2.0.0",
+  "description": "VectorMol 2: a lean structure and reaction editor for the lab journal",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p . && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p .",
+    "labjournal": "node test/serve.mjs",
+    "test": "node test/reactions.test.mjs && node test/complexes.test.mjs && node test/core.test.mjs && node test/layout.test.mjs && node test/cdxml.test.mjs && node test/templates.test.mjs",
+    "release": "node scripts/release.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.3.4"
+  }
+}

@@ -1,0 +1,6 @@
+# The finished build is kept byte for byte (no line-ending changes).
+dist/** binary
+# Windows batch files need Windows line endings.
+*.cmd text eol=crlf
+# The packed build.
+*.zip binary
