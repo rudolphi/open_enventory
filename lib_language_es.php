@@ -775,7 +775,7 @@ El sistema de inventario electrónico muestra los datos físicos y de seguridad 
 	"KL_applet" => "IMES (Otmar Ginkel, TU Kaiserslautern)",
 	"ChemDraw" => "ChemDraw (requiere instalación local)",
 	"VectorMol" => "Sciformation VectorMol",
-	"VectorMol2" => "VectorMol 2 (Octet)",
+	"VectorMol2" => "VectorMol 2",
 	"FlaME" => "FlaME (Flash)",
 	"SymyxDraw" => "SymyxDraw",
 	"SketchEl" => "SketchEl",

@@ -145,7 +145,7 @@ function getAppletHTML2($paramHash=array()) { // part after name
 		$appletVal="></textarea>".$copyPasteText."</tr></table>";
 	break;
 	case "VectorMol2":
-		$appletVal="></iframe>".$copyPasteText."<td style=\"background-color:white;color:black\"><span class=\"very_small\">VectorMol 2 on <a href=\"https://github.com/samchemman/octet-draw\" target=\"_blank\">Octet</a>, Apache License 2.0</span></td></tr></table>";
+		$appletVal="></iframe>".$copyPasteText."<td style=\"background-color:white;color:black\"><span class=\"very_small\">VectorMol 2, Apache License 2.0</span></td></tr></table>";
 	break;
 	case "VectorMol":
 	default:
