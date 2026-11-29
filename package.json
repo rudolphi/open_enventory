@@ -1,7 +1,7 @@
 {
   "name": "vectormol2",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "VectorMol 2: a lean structure and reaction editor for the lab journal",
   "license": "Apache-2.0",
   "type": "module",

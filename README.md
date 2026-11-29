@@ -93,7 +93,7 @@ The editor runs in an iframe. The lab journal calls functions on the iframe's `c
 ### Page address
 
 ```
-VecMol2/index.html?mode=mol|rxn|tmpl&lang=de|en&embedded=true[&web=off][&readonly=true]
+VecMol2/index.html?mode=mol|rxn|tmpl&lang=de|en&embedded=true[&format=v3000|v2000][&web=off][&readonly=true]
 ```
 
 | Parameter | Effect |
@@ -103,6 +103,7 @@ VecMol2/index.html?mode=mol|rxn|tmpl&lang=de|en&embedded=true[&web=off][&readonl
 | `mode=tmpl` | Also shows the tool that sets the template's attachment point (`M  ATT`) |
 | `lang` | Interface language: `de` for German; anything else, or none, is English (the default) |
 | `embedded=true` | Toolbar for the lab journal: Export MOL/RXN, but no New or Open |
+| `format=v3000` or `v2000` | Fixes the format `getMolRxnfile()` returns; the editor's settings then show it but do not let it be changed. Without it (open enventory does not set it) the editor's own setting decides: V3000 unless changed by hand. |
 | `web=off` | No structure search on the web |
 | `readonly=true` | A structure viewer, as VectorMol's: no toolbar, no edits; a drag moves the view, the wheel zooms. `setReadOnly()` switches it at any time. |
 
@@ -112,7 +113,7 @@ VecMol2/index.html?mode=mol|rxn|tmpl&lang=de|en&embedded=true[&web=off][&readonl
 |---|---|---|
 | `isReady` (boolean) | Lab journal reads | `true` as soon as the page has loaded. There is no engine to wait for. |
 | `setMolRxnfile(text)` | Lab journal to editor | Shows the structure. `text` is a molfile (V2000 or V3000), an RXN file or an SD file. An empty string clears the editor. Synchronous. |
-| `getMolRxnfile()` | Editor to lab journal | Returns the drawing as text, synchronously: an RXN file (V2000) when it has a reaction arrow, otherwise a molfile (V2000). An empty drawing returns an empty molfile. **It throws an error** if the drawing has a label the editor cannot read. The lab journal then writes nothing, and the editor's status bar names the label. |
+| `getMolRxnfile()` | Editor to lab journal | Returns the drawing as text, synchronously: an RXN file when it has a reaction arrow, otherwise a molfile, in V3000 (the default) or V2000 (`format`, or the editor's setting). A drawing V3000 cannot hold yet (polymer brackets) is returned as V2000. An empty drawing returns an empty molfile. **It throws an error** if the drawing has a label the editor cannot read. The lab journal then writes nothing, and the editor's status bar names the label. |
 | `addTemplate(base64)` | Lab journal to editor | Adds one of the lab journal's templates: a molfile, compressed with zlib (PHP `gzcompress`), in base64. The template's `M  ATT` line gives its attachment atom, shortcut and name. |
 | `labjournalSearch(code)` | Set by the lab journal, called by the editor | Optional. The lab journal's structure search: see below. |
 
@@ -177,7 +178,7 @@ When the user types a lab journal code into the editor's search field and presse
 
 ### What a molfile from the editor contains
 
-- **Format:** MDL V2000, bond length 1.5 Å, program line `  VectorMol2`.
+- **Format:** MDL V3000 by default, V2000 with `format=v2000` or the editor's setting; bond length 1.5 Å, program line `  VectorMol2`. What follows describes V2000. In V3000 a π ligand is one bond from the metal to a star atom in its middle that lists the ligand's atoms (`ENDPTS=(…) ATTACH=ALL`), a donor's bond is coordinative (type 9), residues are superatom S-groups; open enventory stores it as V2000, the drawing (π ligands, coordinative bonds) kept in `M  ZZE` lines, and hands VectorMol 2 V3000 again from them; every other editor and every older lab journal sees plain V2000.
 - **Atoms:** atom-map numbers are kept. Charges, isotopes and radicals are written as `M  CHG`, `M  ISO` and `M  RAD` lines. A structure turned in 3D (Ctrl and the rotation handle) keeps its depth as the z coordinate; otherwise z is 0.
 - **Bonds:** wedges (1), hashes (6), wavy bonds (4) and any bonds (8). Rings are written as drawn (see metal complexes below for π ligands).
 - **Metal complexes**, so that open enventory works out the right formula (it takes each atom's hydrogens as its valence less all its bond orders, a bond to a metal included, and counts a type 8 bond as 0):
