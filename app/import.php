@@ -45,7 +45,7 @@ editMode=false;
 activateSearch(false);
 "._script."
 </head>
-<body>";
+<body>".oeSetupBackLink();
 
 	showCommFrame();
 

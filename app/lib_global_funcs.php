@@ -1073,6 +1073,18 @@ script."
 </html>";
 }
 
+// While the setup of a new database is open (data management, first use): the way back to it from the pages its steps
+// lead to (import of a backup, a table of containers, sample data, ...). Empty otherwise.
+function oeSetupBackLink() {
+	global $db_user,$lang;
+	if ($db_user!=ROOT || !getGVar("setup_open")) {
+		return "";
+	}
+	$url="data_management.php?".getSelfRef(array("~script~","desired_action","table","cached_query","step","token"))."#dm-setup";
+	return "<p style=\"margin:8px 0\"><a href=\"".htmlspecialchars($url,ENT_QUOTES,"UTF-8")."\" style=\"font-weight:600\">&larr; ".
+		($lang=="de"?"Zurück zur Einrichtung":"Back to the setup")."</a></p>";
+}
+
 function getLoginURL() {
 	global $settings,$loginTargets;
 	if (empty($_REQUEST["loginTarget"] ?? "")) {

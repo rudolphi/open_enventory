@@ -116,7 +116,7 @@ $log=function ($text) {
 	if (ob_get_level()) { @ob_flush(); }
 	flush();
 };
-$back="<p><a href=\"".dm_h($self)."\">".$t("Zurück zum Datenmanagement","Back to data management")."</a></p>";
+$back=getGVar("setup_open")?oeSetupBackLink():"<p><a href=\"".dm_h($self)."\">".$t("Zurück zum Datenmanagement","Back to data management")."</a></p>";
 
 // table and ids of the datasets to remove: from the search (cached_query) or given directly (project/person select)
 function dm_target($dbObj) {

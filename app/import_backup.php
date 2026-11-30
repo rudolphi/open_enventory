@@ -100,7 +100,8 @@ echo "<title>".ib_h(s("import_backup"))."</title>".stylesheet.
 .ib-box pre { white-space: pre-wrap; background: rgba(127,127,127,.08); padding: 10px; border-radius: 6px; max-height: 420px; overflow: auto; }
 .ib-warn { color: #a40; }
 .ib-ok { color: #070; }
-</style></head><body><div class=\"ib-box\"><h2>".ib_h(s("import_backup"))."</h2>";
+</style></head><body><div class=\"ib-box\">".oeSetupBackLink()."<h2>".ib_h(s("import_backup"))."</h2>";
+$setupWasOpen=($db_user==ROOT && getGVar("setup_open")); // an import replaces the database, and with it this note
 
 $step=$_POST["step"]??"";
 
@@ -168,7 +169,13 @@ if ($step=="import" && $tokenFile!=="") {
 			echo "<p>".ib_t("Die bisherige Datenbank ".$tname." ist gesichert: ","The previous database ".$tname." is saved: ").
 				"<a href=\"".ib_h($self."&download=".urlencode($dumpName))."\">".ib_h($dumpName)."</a></p>";
 		}
-		echo "<p>".ib_t("Melden Sie sich jetzt neu an (oben rechts abmelden), um mit der übernommenen Datenbank zu arbeiten.",
+		if ($setupWasOpen && switchDB($db_name,$db)) {
+			setGVar("setup_open",1);
+			echo oeSetupBackLink().(in_array($db_name,$selected) || $target===$db_name?
+				"<p>".ib_t("Die Benutzer der alten Installation sind übernommen. Zurück zur Einrichtung, dort mit einem dieser Konten abschließen.",
+				"The users of the old installation are taken over. Back to the setup, finish it there with one of these accounts.")."</p>":"");
+		}
+		else echo "<p>".ib_t("Melden Sie sich jetzt neu an (oben rechts abmelden), um mit der übernommenen Datenbank zu arbeiten.",
 			"Log in again (log out at the top right) to work with the imported database.")."</p>";
 		@unlink($file);
 	} catch (Exception $e) {
