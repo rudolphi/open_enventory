@@ -60,6 +60,35 @@ if ($action=="export") {
 	fclose($out);
 	exit();
 }
+// ---------------------------------------------------------------- finishing the setup (first use)
+// The setup box disappears for good; with an account of one's own root is logged out and that account logs in (with
+// the password just chosen in one click, otherwise on the login page with the user name filled in).
+if ($action=="finish_setup") {
+	setGVar("setup_open",0);
+	$as=preg_replace('/[^A-Za-z0-9_.\-]/',"",(string)($_POST["as_user"]??""));
+	$asPassword=(string)($_POST["as_password"]??"");
+	while (ob_get_level()) { ob_end_clean(); }
+	if ($as==="") { // no account of one's own: root carries on, the box is gone
+		header("Location: data_management.php?".getSelfRef(array("~script~","desired_action")));
+		exit();
+	}
+	@session_start(); // root logs out
+	session_unset();
+	@session_destroy();
+	header("Cache-Control: no-store");
+	if ($asPassword==="") {
+		header("Location: index.php?db_name=".urlencode($db_name)."&user=".urlencode($as));
+		exit();
+	}
+	echo "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>open enventory</title></head><body>
+<form id=\"login\" method=\"post\" action=\"index.php\">
+<input type=\"hidden\" name=\"desired_action\" value=\"login\"><input type=\"hidden\" name=\"loginTarget\" value=\"inventory\">
+<input type=\"hidden\" name=\"db_name\" value=\"".dm_h($db_name)."\"><input type=\"hidden\" name=\"user\" value=\"".dm_h($as)."\">
+<input type=\"hidden\" name=\"password\" value=\"".dm_h($asPassword)."\">
+<noscript><button type=\"submit\">".dm_h($t("Weiter","Next"))."</button></noscript></form>
+<script>document.getElementById(\"login\").submit();</script></body></html>";
+	exit();
+}
 if ($action=="download" && preg_match('/^oe-(before-delete|replaced)-[A-Za-z0-9_]+-[0-9_-]+\.sql\.gz$/',$_REQUEST["file"]??"") && is_file($workDir."/".$_REQUEST["file"])) {
 	while (ob_get_level()) { ob_end_clean(); }
 	header("Content-Type: application/gzip");
@@ -116,18 +145,9 @@ case "own_account":
 		$result=oeDmCreateAccount($db,$acc["first"],$acc["last"],$acc["user"],$_POST["new_password"]??"",$_POST["new_password_repeat"]??"",$acc["code"]);
 	}
 	if ($result[0]==SUCCESS) {
-		echo "<div class=\"dm-card\"><h3 class=\"dm-ok\">".$t("Ihr Benutzerkonto ist angelegt","Your user account is ready")."</h3><p>".
-			$t("Benutzername <b>".dm_h($acc["user"])."</b>".($acc["code"]!==""?", Laborjournal <b>".dm_h(strtoupper($acc["code"]))."</b>":"").". Melden Sie sich für die tägliche Arbeit damit an; root brauchen Sie nur noch für die Verwaltung (Benutzer, Daten, Einstellungen).",
-				"User name <b>".dm_h($acc["user"])."</b>".($acc["code"]!==""?", lab journal <b>".dm_h(strtoupper($acc["code"]))."</b>":"").". Log in with it for everyday work; root is only needed for administration (users, data, settings).")."</p>
-<form method=\"post\" action=\"index.php\">
-<input type=\"hidden\" name=\"desired_action\" value=\"login\"><input type=\"hidden\" name=\"loginTarget\" value=\"inventory\">
-<input type=\"hidden\" name=\"db_name\" value=\"".dm_h($db_name)."\"><input type=\"hidden\" name=\"user\" value=\"".dm_h($acc["user"])."\">
-<input type=\"hidden\" name=\"password\" value=\"".dm_h($_POST["new_password"]??"")."\">
-<button type=\"submit\">".$t("Jetzt als ".dm_h($acc["user"])." anmelden","Log in as ".dm_h($acc["user"])." now")."</button></form>
-<p><small>".$t("Oder als root hier weitermachen, z. B. Daten übernehmen oder weitere Benutzer anlegen (Einstellungen → Benutzer).","Or carry on here as root, e.g. take over data or create more users (Settings → Users).")."</small></p></div>";
-		echo $back."</div></body></html>";
-		completeDoc();
-		exit();
+		$accountCreated=$acc["user"]; // the setup box shows it, with the one-click login
+		$accountPassword=(string)($_POST["new_password"]??"");
+		break;
 	}
 	$accountError=$result[1]!==""?$result[1]:$t("Das Konto ließ sich nicht anlegen.","The account could not be created.");
 break;
@@ -242,15 +262,36 @@ if ($res=mysqli_query($db,"SELECT person_id, CONCAT(IFNULL(last_name,''),', ',IF
 $opts=function ($rows) { $o=""; foreach ($rows as $r) { $o.="<option value=\"".intval($r[0])."\">".dm_h($r[1])."</option>"; } return $o; };
 $dbOpts=""; foreach ($databases as $d) { $dbOpts.="<option".($d==$db_name?" selected":"").">".dm_h($d)."</option>"; }
 
-// no account besides root yet: the own account first (root administers, the everyday work happens under a name)
+// ---------------------------------------------------------------- setup (first use): guided until it is finished
+// Opened once, by the first login of root into a new database (main.php -> welcome=1); "finish" closes it for good, so
+// root is not led here again at later logins.
+if (!empty($_REQUEST["welcome"]) && getGVar("welcome_pending")) {
+	setGVar("welcome_pending",0);
+	setGVar("setup_open",1);
+}
 $users=oeDmUsers($db);
-if (!count($users) || isset($accountError)) {
-	$v=function ($k) { return dm_h($_POST[$k]??""); };
-	echo "<div class=\"dm-card\" id=\"dm-account\" style=\"margin-bottom:14px;border-width:2px\"><h3>".$t("Ihr Benutzerkonto anlegen","Create your user account")."</h3><p>".
-		$t("Sie sind als <b>root</b> angemeldet, dem Verwalter. Für die tägliche Arbeit (Chemikalien, Laborjournal) legen Sie sich hier ein eigenes Konto an – auch wenn Sie open enventory allein nutzen. Kommen Ihre Daten aus einer alten Installation, übernehmen Sie sie zuerst unten unter Import: die Benutzer von dort kommen mit, dann ist dieser Schritt nicht nötig.",
-			"You are logged in as <b>root</b>, the administrator. For everyday work (chemicals, lab journal) create an account of your own here – also when you use open enventory on your own. If your data come from an old installation, take them over first below under Import: its users come along, then this step is not needed.")."</p>".
-		(isset($accountError)?"<p class=\"dm-warn\">".dm_h(strip_tags($accountError))."</p>":"").
-		"<form method=\"post\" action=\"data_management.php?".dm_h(getSelfRef(array("~script~","desired_action")))."\">
+if (getGVar("setup_open")) {
+	$imp=dm_h(s("import_backup")); $tab=dm_h(s("import_tab_sep")); $dm=dm_h(s("data_management"));
+	$ref=dm_h(getSelfRef(array("~script~","desired_action")));
+	$hasUser=count($users)>0;
+	$tick=function ($done) { return $done?"<span class=\"dm-ok\" style=\"font-weight:700\">&#10003;</span> ":""; };
+	echo "<div class=\"dm-card\" id=\"dm-setup\" style=\"margin-bottom:14px;border-width:2px\"><h3>".$t("Einrichtung","Setup")."</h3><p>".
+		$t("Sie sind als <b>root</b> angemeldet, dem Verwalter. Diese Schritte führen bis zur Arbeit mit open enventory; der Kasten verschwindet, wenn Sie die Einrichtung abschließen.",
+			"You are logged in as <b>root</b>, the administrator. These steps lead to working with open enventory; the box disappears when you finish the setup.")."</p>
+<ol style=\"padding-left:20px\">
+<li style=\"margin:6px 0\">".$tick(true).$t("Passwort des Verwalters (root) festgelegt.","Password of the administrator (root) chosen.")."</li>
+<li style=\"margin:10px 0\">".$tick($hasUser);
+	if ($hasUser) {
+		$names=array(); foreach (array_slice($users,0,6) as $u) { $names[]="<b>".dm_h($u[1])."</b>"; }
+		echo (isset($accountCreated)?$t("Ihr Benutzerkonto ist angelegt: ","Your user account is ready: "):$t("Benutzerkonten vorhanden: ","User accounts there: ")).implode(", ",$names).(count($users)>6?" …":"").
+			". <small>".$t("Weitere Benutzer legt root unter Einstellungen → Benutzer an.","root creates more users under Settings → Users.")."</small>";
+	}
+	else {
+		$v=function ($k) { return dm_h($_POST[$k]??""); };
+		echo "<b>".$t("Ihr Benutzerkonto anlegen","Create your user account")."</b> – ".$t("für die tägliche Arbeit (Chemikalien, Laborjournal), auch wenn Sie open enventory allein nutzen. root bleibt der Verwalter.",
+			"for everyday work (chemicals, lab journal), also when you use open enventory on your own. root stays the administrator.").
+			(isset($accountError)?"<p class=\"dm-warn\">".dm_h(strip_tags($accountError))."</p>":"").
+			"<form method=\"post\" action=\"data_management.php?".$ref."\">
 <input type=\"hidden\" name=\"desired_action\" value=\"own_account\">
 <table>
 <tr><td>".$t("Vorname","First name")."</td><td><input name=\"first_name\" value=\"".$v("first_name")."\" size=\"24\" autocomplete=\"given-name\"></td></tr>
@@ -261,25 +302,38 @@ if (!count($users) || isset($accountError)) {
 <tr><td>".$t("Kürzel für Ihr Laborjournal","Code of your lab journal")."</td><td><input name=\"lj_code\" value=\"".$v("lj_code")."\" size=\"6\" maxlength=\"8\" autocomplete=\"off\"> <small>".$t("z. B. Ihre Initialen; leer lassen, wenn Sie kein Laborjournal brauchen","e.g. your initials; leave empty if you need no lab journal")."</small></td></tr>
 </table>
 <input type=\"submit\" value=\"".dm_h($t("Konto anlegen","Create account"))."\"></form>
-<p><small>".$t("Das Konto bekommt die Rechte „Verwalter der Arbeitsgruppe“ in dieser Datenbank. Weitere Benutzer legt root später unter Einstellungen → Benutzer an.",
-	"The account gets the rights of a group administrator in this database. root creates more users later under Settings → Users.")."</small></p></div>";
-}
-
-// first login into a new database (main.php): a word of welcome and the choices
-if (!empty($_REQUEST["welcome"]) && getGVar("welcome_pending")) {
-	setGVar("welcome_pending",0);
-	$imp=dm_h(s("import_backup")); $tab=dm_h(s("import_tab_sep")); $dm=dm_h(s("data_management"));
-	echo "<div class=\"dm-card\" style=\"margin-bottom:14px\"><h3>".$t("Willkommen bei open enventory","Welcome to open enventory")."</h3><p>".
-		$t("Die Datenbank <b>".dm_h($db_name)."</b> ist angelegt. So kommen Ihre Daten hinein:","The database <b>".dm_h($db_name)."</b> is ready. This is how your data get in:")."</p><ol>".
-		"<li>".$t("<b>Aus einer alten open-enventory-Installation</b> (z. B. XAMPP oder ein älterer Server): dort die Daten in eine Datei exportieren, am besten mit dem Skript <code>tools/migrate/oe-export.sh</code> (dann behalten alle Benutzer ihre Passwörter), sonst mit phpMyAdmin (<i>Exportieren</i>, Format SQL) oder <code>mysqldump</code>. Die Datei hier unter Import mit <b>„".$imp."“</b> hochladen (bis etwa 1 GB). open enventory bringt die Datenbank auf den aktuellen Stand, legt die Benutzer an und zeichnet Strukturen und Suchdaten neu.",
-			"<b>From an old open enventory installation</b> (e.g. XAMPP or an older server): export the data there into a file, best with the script <code>tools/migrate/oe-export.sh</code> (all users then keep their passwords), otherwise with phpMyAdmin (<i>Export</i>, format SQL) or <code>mysqldump</code>. Upload the file here under Import with <b>\"".$imp."\"</b> (up to about 1 GB). open enventory brings the database up to date, creates the users and redraws structures and search data.")."</li>".
-		"<li>".$t("<b>Aus einer anderen neuen Installation</b> (z. B. von der Windows-Version auf einen Server): dort unter ".$dm." → Export <b>Herunterladen</b>, die Datei hier genauso einspielen.",
-			"<b>From another new installation</b> (e.g. from the Windows version to a server): there under ".$dm." → Export <b>Download</b>, then import the file here the same way.")."</li>".
-		"<li>".$t("<b>Eine Chemikalienliste aus Excel:</b> in Excel als <i>Text (Tabstopp-getrennt)</i> speichern und hier unter Import mit <b>„".$tab."“</b> einlesen; die Spalten ordnet man beim Import zu.",
-			"<b>A chemicals list from Excel:</b> save it in Excel as <i>Text (tab delimited)</i> and read it in here under Import with <b>\"".$tab."\"</b>; the columns are assigned during the import.")."</li>".
-		"<li>".$t("<b>Neu beginnen:</b> oben Ihr eigenes Benutzerkonto anlegen; weitere Mitarbeiter unter Einstellungen → Benutzer, dann Lager und Laborjournale.","<b>Start fresh:</b> create your own user account above; more coworkers under Settings → Users, then storages and lab journals.")."</li>".
-		"<li>".$t("<b>Erst ausprobieren:</b> unten unter Beispieldaten eine eigene Beispieldatenbank anlegen; Ihre Daten bleiben davon unberührt.","<b>Try it out first:</b> create a separate sample database below under sample data; your data stay untouched.")."</li>".
-		"</ol><p><small>".$t("Ersetzt ein Import eine vorhandene Datenbank, wird sie vorher gesichert. Diese Seite ist jederzeit über „".$dm."“ in der Kopfzeile erreichbar.","When an import replaces an existing database, it is backed up first. This page is always available through \"".$dm."\" in the top bar.")."</small></p></div>";
+<small>".$t("Kommen Ihre Daten aus einer alten Installation, stattdessen Schritt 3: deren Benutzer kommen mit.","If your data come from an old installation, do step 3 instead: its users come along.")."</small>";
+	}
+	echo "</li>
+<li style=\"margin:10px 0\"><b>".$t("Daten, wenn Sie welche haben","Data, if you have any")."</b> (".$t("kann auch später geschehen","can also be done later")."): <a href=\"import_backup.php?".$ref."\">".$t("Datensicherung einer alten Installation einspielen","Import the backup of an old installation")."</a> · <a href=\"import.php?".$ref."\">".$t("Chemikalienliste aus Excel","Chemicals list from Excel")."</a> · <a href=\"#dm-demo\">".$t("Beispieldaten zum Ausprobieren","Sample data to try it out")."</a>
+<details style=\"margin-top:4px\"><summary><small>".$t("So kommen Ihre Daten hinein","How your data get in")."</small></summary><small><ul>".
+		"<li>".$t("<b>Aus einer alten open-enventory-Installation:</b> dort die Daten in eine Datei exportieren, am besten mit <code>tools/migrate/oe-export.sh</code> (dann behalten alle Benutzer ihre Passwörter), sonst mit phpMyAdmin (<i>Exportieren</i>, Format SQL) oder <code>mysqldump</code>; hier mit <b>„".$imp."“</b> hochladen (bis etwa 1 GB). Auf einem Linux-Server geht es auch mit <code>sudo sh install-linux.sh</code> (Daten übernehmen oder <code>import DATEI</code>).",
+			"<b>From an old open enventory installation:</b> export the data there into a file, best with <code>tools/migrate/oe-export.sh</code> (all users then keep their passwords), otherwise with phpMyAdmin (<i>Export</i>, format SQL) or <code>mysqldump</code>; upload it here with <b>\"".$imp."\"</b> (up to about 1 GB). On a Linux server also with <code>sudo sh install-linux.sh</code> (take over data, or <code>import FILE</code>).")."</li>".
+		"<li>".$t("<b>Aus einer anderen neuen Installation</b> (z. B. Windows-Version): dort unter ".$dm." → Export <b>Herunterladen</b>, hier genauso einspielen.","<b>From another new installation</b> (e.g. the Windows version): there under ".$dm." → Export <b>Download</b>, import it here the same way.")."</li>".
+		"<li>".$t("<b>Chemikalienliste aus Excel:</b> in Excel als <i>Text (Tabstopp-getrennt)</i> speichern, hier mit <b>„".$tab."“</b> einlesen.","<b>Chemicals list from Excel:</b> save it in Excel as <i>Text (tab delimited)</i>, read it in here with <b>\"".$tab."\"</b>.")."</li>".
+		"</ul>".$t("Ersetzt ein Import eine vorhandene Datenbank, wird sie vorher gesichert.","When an import replaces an existing database, it is backed up first.")."</small></details></li>
+<li style=\"margin:10px 0\"><b>".$t("Einrichtung abschließen","Finish the setup")."</b>
+<form method=\"post\" action=\"data_management.php?".$ref."\" style=\"margin-top:6px\"><input type=\"hidden\" name=\"desired_action\" value=\"finish_setup\">";
+	if ($hasUser) {
+		$first=isset($accountCreated)?$accountCreated:$users[0][1];
+		if (count($users)>1 && !isset($accountCreated)) {
+			$o=""; foreach ($users as $u) { $o.="<option".($u[1]==$first?" selected":"").">".dm_h($u[1])."</option>"; }
+			echo $t("anmelden als ","log in as ")."<select name=\"as_user\">".$o."</select> ";
+			$label=$t("Abschließen und anmelden","Finish and log in");
+		}
+		else {
+			echo "<input type=\"hidden\" name=\"as_user\" value=\"".dm_h($first)."\">";
+			$label=$t("Abschließen und als ".dm_h($first)." anmelden","Finish and log in as ".dm_h($first));
+		}
+		if (isset($accountCreated)) { echo "<input type=\"hidden\" name=\"as_password\" value=\"".dm_h($accountPassword)."\">"; }
+		echo "<button type=\"submit\" style=\"font-weight:700;padding:6px 14px\">".$label."</button>";
+	}
+	else {
+		echo "<button type=\"submit\">".$t("Ohne eigenes Konto abschließen (als root weiterarbeiten)","Finish without an account of one's own (carry on as root)")."</button>";
+	}
+	echo "</form><small>".$t("Danach brauchen Sie root nur für die Verwaltung: Benutzer (Einstellungen → Benutzer), Datenmanagement, Einstellungen. Diese Seite: „".$dm."“ in der Kopfzeile.",
+		"After that, root is only needed for administration: users (Settings → Users), data management, settings. This page: \"".$dm."\" in the top bar.")."</small></li>
+</ol></div>";
 }
 
 echo "<div class=\"dm-grid\">
