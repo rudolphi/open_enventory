@@ -340,11 +340,15 @@ export function dienePairs(m: Molecule, group: number[]): number[][] | undefined
 }
 // The arc chemists draw across an allyl (or pentadienyl) group bonded η3 (η5) to a metal: from near its first atom to
 // near its last, through mid, a point inside the chain's bend, 0.6 of the way from its middle atom to the middle of its
-// ends; the bond to the metal meets the arc there. Bond lengths, y up: the arc as a quadratic curve (from, control, to).
-export function allylArc(m: Molecule, path: number[]): { from: [number, number]; control: [number, number]; to: [number, number]; mid: [number, number] } {
+// ends; the bond to the metal meets the arc there. With the metal (`metal`, its place) on the other side, beyond the
+// middle atom (an η3 benzyl with the metal over its ring carbon), the arc goes round that side instead, over the middle
+// atom, so it faces the metal. Bond lengths, y up: the arc as a quadratic curve (from, control, to).
+export function allylArc(m: Molecule, path: number[], metal?: readonly number[]): { from: [number, number]; control: [number, number]; to: [number, number]; mid: [number, number] } {
   const at = (i: number): [number, number] => [m.atoms[i].location[0], m.atoms[i].location[1]];
   const a = at(path[0]), c = at(path[path.length - 1]), b = at(path[(path.length - 1) / 2]), ends: [number, number] = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
-  const mid: [number, number] = [b[0] + 0.6 * (ends[0] - b[0]), b[1] + 0.6 * (ends[1] - b[1])];
+  const d = [ends[0] - b[0], ends[1] - b[1]], dd = d[0] * d[0] + d[1] * d[1];
+  const beyond = !!metal && dd > 1e-9 && (metal[0] - b[0]) * d[0] + (metal[1] - b[1]) * d[1] < 0.5 * dd;
+  const k = beyond ? -0.35 : 0.6, mid: [number, number] = [b[0] + k * d[0], b[1] + k * d[1]];
   const pull = (p: [number, number]): [number, number] => [p[0] + 0.22 * (mid[0] - p[0]), p[1] + 0.22 * (mid[1] - p[1])];
   const from = pull(a), to = pull(c);
   return { from, to, mid, control: [2 * mid[0] - (from[0] + to[0]) / 2, 2 * mid[1] - (from[1] + to[1]) / 2] };
@@ -374,7 +378,8 @@ function uncoordinate(m: Molecule): Molecule {
     const path = oddChain(out, c.centre.atoms);
     if (path) {
       for (const b of bonds) if (set.has(b.atoms[0]) && set.has(b.atoms[1])) { b.type = 1; delete b.display; }
-      const q = allylArc(out, path).mid;
+      const k = atoms.indexOf(c), on = bonds.find((b) => b.atoms.includes(k)), metal = on ? atoms[on.atoms[0] === k ? on.atoms[1] : on.atoms[0]].location : undefined;
+      const q = allylArc(out, path, metal).mid;
       c.location = [q[0], q[1], c.location[2] ?? 0];
     }
   }

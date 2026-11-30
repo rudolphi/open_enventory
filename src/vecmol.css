@@ -17,6 +17,10 @@ html, body { margin: 0; height: 100%; background: var(--surface); color: var(--i
 .hover { fill: none; stroke: var(--select-blue); stroke-opacity: 0.5; }
 .sel { fill: var(--select-blue); fill-opacity: 0.18; stroke: var(--select-blue); stroke-opacity: 0.6; }
 .band { fill: var(--select-blue); fill-opacity: 0.06; stroke: var(--select-blue); stroke-dasharray: 4 3; }
+.band.erase { fill: var(--error); stroke: var(--error); }
+/* A hint beside the pointer on the drawing (the turn handle: what a drag, Ctrl+drag and a double-click do). */
+.tip { position: fixed; z-index: 12; max-width: 300px; padding: 4px 8px; border: 1px solid var(--hairline); border-radius: 6px;
+  background: var(--surface-raised); color: var(--ink); box-shadow: var(--shadow-float); font: 12px/1.45 var(--font-ui); pointer-events: none; }
 .bar button[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .bar button { transition: none; } }
 .elfield { width: 76px; height: 26px; margin-left: 2px; padding: 0 6px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--surface-raised); color: var(--ink);
@@ -94,6 +98,7 @@ line.selitem, line.hoveritem { fill: none; }
 .settings h2 { margin: 0; font-size: 13px; font-weight: 600; }
 .setrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
 label.setrow { justify-content: flex-start; cursor: pointer; }
+label.setrow.off { color: var(--ink-muted); opacity: 0.6; cursor: default; } /* a choice the lab journal does not allow (V3000) */
 .setrow input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--select-blue); }
 .segmented { display: inline-flex; padding: 2px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--surface); }
 .segmented button { height: 26px; padding: 0 12px; border: none; border-radius: 6px; background: none; color: var(--ink-muted); font: inherit; cursor: pointer; }

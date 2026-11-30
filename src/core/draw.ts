@@ -73,6 +73,22 @@ function clip(p: P, q: P, bp: Box | undefined, bq: Box | undefined, m: number): 
   return dot(sub(b, a), sub(q, p)) <= 0 ? undefined : [a, b];
 }
 
+// The ellipse a ring's inscribed circle becomes when the ring is seen at a slant (a regular ring turned in space and
+// projected, which is an affine image of it): from the spread of its points about the middle, whose two axes are those
+// of the ring's own ellipse; scaled from its circumcircle to its incircle. Undefined for a ring seen face on (axes
+// within 8% of each other), which keeps its round circle. Semi-axes in px; axis: the long one's direction.
+export function ringEllipse(pts: P[], c: P): { major: number; minor: number; axis: P } | undefined {
+  const n = pts.length;
+  let xx = 0, xy = 0, yy = 0;
+  for (const p of pts) { const d = sub(p, c); xx += d[0] * d[0]; xy += d[0] * d[1]; yy += d[1] * d[1]; }
+  // A regular n-gon of circumradius R has a spread of R²/2 along every axis, so R along an axis is √(2·spread).
+  [xx, xy, yy] = [(2 * xx) / n, (2 * xy) / n, (2 * yy) / n];
+  const mean = (xx + yy) / 2, half = Math.hypot((xx - yy) / 2, xy), l1 = mean + half, l2 = Math.max(0, mean - half);
+  if (l1 <= 0 || Math.sqrt(l2 / l1) > 0.92) return undefined;
+  const k = Math.cos(Math.PI / n), angle = 0.5 * Math.atan2(2 * xy, xx - yy);
+  return { major: Math.sqrt(l1) * k, minor: Math.sqrt(l2) * k, axis: [Math.cos(angle), Math.sin(angle)] };
+}
+
 // ---- The drawing ----
 
 export function drawMolecule(mol: Molecule, s: Style, measure: Measure): Drawing {
@@ -158,7 +174,14 @@ export function drawMolecule(mol: Molecule, s: Style, measure: Measure): Drawing
   const inCircle = new Set(circled.flatMap((r) => r.map((i, k) => bondKey(i, r[(k + 1) % r.length]))));
   const centreOf = (r: number[]) => mul(r.reduce((t, i) => add(t, px(i)), [0, 0] as P), 1 / r.length);
   for (const r of circled) {
-    const c = centreOf(r), apothem = Math.min(...r.map((i, k) => { const p = px(i), q = px(r[(k + 1) % r.length]); return dist(c, mul(add(p, q), 0.5)); }));
+    const c = centreOf(r), e = ringEllipse(r.map(px), c);
+    if (e) {
+      // A ring seen at a slant (turned in 3D, or a template in perspective): its circle seen at the same slant.
+      const [ax, ay] = e.axis, rx = e.major * 0.62, ry = e.minor * 0.62, deg = (Math.atan2(ay, ax) * 180) / Math.PI;
+      strokes.push({ d: `M${f2(c[0] - ax * rx)} ${f2(c[1] - ay * rx)}a${f2(rx)} ${f2(ry)} ${f2(deg)} 1 0 ${f2(2 * ax * rx)} ${f2(2 * ay * rx)}a${f2(rx)} ${f2(ry)} ${f2(deg)} 1 0 ${f2(-2 * ax * rx)} ${f2(-2 * ay * rx)}`, width: s.line });
+      continue;
+    }
+    const apothem = Math.min(...r.map((i, k) => { const p = px(i), q = px(r[(k + 1) % r.length]); return dist(c, mul(add(p, q), 0.5)); }));
     const rr = apothem * 0.62;
     strokes.push({ d: `M${f2(c[0] - rr)} ${f2(c[1])}a${f2(rr)} ${f2(rr)} 0 1 0 ${f2(2 * rr)} 0a${f2(rr)} ${f2(rr)} 0 1 0 ${f2(-2 * rr)} 0`, width: s.line });
   }

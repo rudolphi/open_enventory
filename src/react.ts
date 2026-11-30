@@ -61,7 +61,7 @@ export function ready(m: Molecule, marks: Marks): true | number {
   return true;
 }
 
-// An explicit leaving group completes the reaction automatically only when both partners are decided (as Octet).
+// An explicit leaving group completes the reaction automatically only when both partners are decided.
 export function decided(m: Molecule, marks: Marks): boolean {
   if (ready(m, marks) !== true || !marks.leave.length) return false;
   const add = addition(m, marks);
@@ -189,7 +189,7 @@ export function faceReactants(m: Molecule, marks: Marks, axis: [number, number] 
   return { ...m, atoms };
 }
 
-// The product's directed joining bond must agree with the starting materials' left/right order (as Octet).
+// The product's directed joining bond must agree with the starting materials' left/right order.
 // Opposite bond directions alone are insufficient: they can point away from each other when
 // the larger reactant happened to lie on the right. Turn the complete product, never mirror it.
 export function orientProductForReactants(m: Molecule, marks: Marks, productJoin: [number, number], source: Molecule, axis: [number, number] = [1, 0]): Molecule {

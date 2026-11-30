@@ -632,7 +632,7 @@ export function getCleanUpRotation(m: Molecule, atoms: number[]): number {
 // ---- Charges that follow the bonds ----
 
 const NONMETALS = new Set(["H", "D", "T", "He", "B", "C", "N", "O", "F", "Ne", "Si", "P", "S", "Cl", "Ar", "Ge", "As", "Se", "Br", "Kr", "Sb", "Te", "I", "Xe", "At", "Rn"]);
-const isMetal = (a: Atom) => !a.centre && (a.text ? a.text === "M" : isElementSymbol(a.label) && !NONMETALS.has(a.label));
+export const isMetal = (a: Atom) => !a.centre && (a.text ? a.text === "M" : isElementSymbol(a.label) && !NONMETALS.has(a.label));
 // Neutral valences; a cation (N, O, P, S, halogens) for each bond beyond the one below, an anion (B, Al, Si) for each
 // bond past the last.
 const VALENCES: Record<string, number[]> = { N: [3], O: [2], P: [3, 5], S: [2, 4, 6], Se: [2, 4, 6], Cl: [1, 3, 5], Br: [1, 3, 5], I: [1, 3, 5], B: [3], Al: [3], Si: [4] };

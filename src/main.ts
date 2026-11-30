@@ -19,6 +19,7 @@ import { AROMATIC, HBOND, isBracket, type Arrow, type Caption, type Molecule, ty
 import { drawArrow, drawMolecule, type Drawing, type Stroke } from "./core/draw.ts";
 import { bracketAround, bracketPaths, enclosed, isRepeat, labelAt as bracketLabelAt, moveBracket, nearBrackets, polymerOf, repeatLabel, repeats } from "./brackets.ts";
 import * as E from "./core/edit.ts";
+import { clean3d } from "./core/layout3d.ts";
 import { readCDXML } from "./import/cdxml.ts";
 import { skcToCdxml } from "./import/skc.ts";
 import { ABBREVIATIONS, isElementSymbol, isQueryLabel } from "./core/labels.ts";
@@ -54,16 +55,19 @@ let pendingByproduct = false;
 const SETTINGS_KEY = "vectormol2.settings";
 // bond, mark and ring: the choice each grouped button shows (BOND_CHOICES, MARK_CHOICES, RING_CHOICES). lasso: the
 // Select tool's choice, made in its button's menu.
-// mdlFormat: what the lab journal gets (handOn): V3000 (the default: π ligands as one bond to their middle, coordinative
-// bonds as such; open enventory stores V2000 with the drawing in M  ZZE lines and hands V3000 back), or V2000, chosen by
-// hand, which every lab journal reads (π ligands as V2000 lab journals hold them); either is read. ?format=v2000 or v3000
-// in the page's address (a host that fixes it) decides instead, and the setting is then shown, not chosen.
+// mdlFormat: what the lab journal gets (handOn) where the lab journal allows V3000: V3000 (π ligands as one bond to their
+// middle, coordinative bonds as such; open enventory stores V2000 with the drawing in M  ZZE lines and hands V3000 back),
+// or V2000, chosen by hand; either is read. V3000 must be switched on by the lab journal (?v3000=true, as open enventory
+// does): without it the editor hands on V2000 only, whatever was chosen, and the V3000 choice is greyed out (the
+// Sciformation ELN reads V2000 only). ?format=v2000 or v3000 (a host that fixes it; v3000 switches V3000 on) decides
+// instead, and the setting is then shown, not chosen.
 const settings: { colourAtoms: boolean; lasso: boolean; showHelpOnStartup: boolean; bond: number; mark: number; ring: number; mdlFormat: "v2000" | "v3000" } =
   { colourAtoms: true, lasso: false, showHelpOnStartup: true, bond: 0, mark: 0, ring: 0, mdlFormat: "v3000" };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")); } catch { /* no storage: defaults */ }
 if (settings.mdlFormat !== "v2000") settings.mdlFormat = "v3000";
 const hostFormat = ((f) => (f === "v2000" || f === "v3000" ? f : undefined))(params.get("format")?.toLowerCase());
-const handOnFormat = () => hostFormat ?? settings.mdlFormat;
+const V3000_ALLOWED = hostFormat === "v3000" || params.get("v3000") === "true";
+const handOnFormat = () => (!V3000_ALLOWED ? "v2000" : hostFormat ?? settings.mdlFormat);
 const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* not kept */ } };
 let lasso: P[] | undefined; // the lasso's path while it is drawn
 // The atom a bond (or chain) just drawn ends on: typing goes to it, as a label, until the next action. under: the atom
@@ -170,8 +174,7 @@ function markBond(i: number) {
   say(T("Addition selected. Mark the other joining atom and its leaving group, or press Return for hydrogen.", "Addition gewählt. Das andere Verknüpfungsatom und seine Abgangsgruppe markieren, oder Return für Wasserstoff drücken."));
   draw();
 }
-// The product of the marks, placed after the head of the reaction arrow nearest the joining atoms, as Octet's group
-// build draws it: the larger reactant as drawn (the same shape, at the same height), the smaller one joined where the
+// The product of the marks, placed after the head of the reaction arrow nearest the joining atoms: the larger reactant as drawn (the same shape, at the same height), the smaller one joined where the
 // leaving group was, laid as a 120° zigzag running outwards, and turned the same way among the reactants. Then the row
 // (reactants, plus signs, the arrow, the product) spaced evenly when the arrow is level and points right.
 function drawProduct() {
@@ -248,7 +251,7 @@ function drawProduct() {
   // Reaction roles belong to the input drawing. Rotation can carry a reactant's centre over the
   // arrow: never infer its role again from the transformed coordinates.
   // Clean the complete reaction in this same undo step, turn the product to agree with the starting materials'
-  // order along the arrow (as Octet), and match the starting materials only after the product's geometry is
+  // order along the arrow, and match the starting materials only after the product's geometry is
   // decided, so their leaving bonds have that exact directed angle.
   out = orientProductForReactants(cleanStructures(out), m, productJoin, doc, u);
   out = matchReactionDirections(out, m, productJoin);
@@ -281,8 +284,8 @@ function drawProduct() {
 }
 // A reaction row spaced evenly, from where its first part is: the reactants (structures before the arrow), the plus
 // signs among them, the arrow (with the text and structures over and under it), then the products and their plus
-// signs. The gap is Octet's Clean Up Reaction gap: 1.5 times the text size, at least one bond length. level: each part
-// also centred on the arrow's line, as Octet's Clean Up Reaction lays a reaction out; otherwise moved across only (a
+// signs. The gap is 1.5 times the text size, at least one bond length. level: each part also
+// centred on the arrow's line; otherwise moved across only (a
 // product just drawn keeps the height of the reactant it came from).
 function spaceRow(m: Molecule, arrow: Arrow, level: boolean, roles = stepsOf(m, arrow)[0], source = m): Molecule {
   const gap = Math.max(1, (1.5 * STYLE.size) / STYLE.bond), ink = drawMolecule(m, STYLE, measure).ink;
@@ -321,12 +324,17 @@ function spaceRow(m: Molecule, arrow: Arrow, level: boolean, roles = stepsOf(m, 
   return out;
 }
 // Clean Up: each structure cleaned (chemistry.ts), then a reaction with one level arrow pointing right laid out on the
-// arrow's line with even gaps (Octet's Clean Up Reaction).
+// arrow's line with even gaps.
 // The point where an η bond meets its π system: the middle of its atoms (a ring, a double bond), or of an allyl's arc.
-function haptoPoint(m: Molecule, group: number[]): P {
+// Its depth: the middle of its atoms' depths, so the point stays on a ring turned in 3D.
+const depthOf = (m: Molecule, group: number[]) => group.reduce((s, i) => s + (m.atoms[i].location[2] ?? 0), 0) / (group.length || 1);
+// metal: where the metal is, so an allyl's arc (and the point) faces it (allylArc).
+function haptoPoint(m: Molecule, group: number[], metal?: readonly number[]): P {
   const path = oddChain(m, group);
-  return path ? allylArc(m, path).mid : group.reduce((q, i) => [q[0] + atomPos(m, i)[0] / group.length, q[1] + atomPos(m, i)[1] / group.length] as P, [0, 0] as P);
+  return path ? allylArc(m, path, metal).mid : group.reduce((q, i) => [q[0] + atomPos(m, i)[0] / group.length, q[1] + atomPos(m, i)[1] / group.length] as P, [0, 0] as P);
 }
+// The place of the metal bonded to π point i, if any.
+const metalAt = (m: Molecule, i: number) => { const b = m.bonds.find((x) => x.atoms.includes(i)); return b ? m.atoms[b.atoms[0] === i ? b.atoms[1] : b.atoms[0]]?.location : undefined; };
 // Clean Up Structure (chemistry.ts) with each π ligand's centre point kept on its atoms (Henric Janning, 12 November
 // 2026): cleanUp makes a ligand regular and turns it but leaves the point, so each η point goes back to its π system
 // (haptoPoint) and a variable attachment moves as its atoms' middle moved. The metal and all else bonded to the point
@@ -339,15 +347,29 @@ function cleanStructures(m: Molecule): Molecule {
     if (!pts.length) continue;
     const to = new Map(pts.map((i) => {
       const c = out.atoms[i].centre!, here = atomPos(out, i);
-      if (!c.variable) return [i, haptoPoint(out, c.atoms)] as const;
+      if (!c.variable) return [i, haptoPoint(out, c.atoms, metalAt(out, i))] as const;
       const a = middle(m, c.atoms), b = middle(out, c.atoms);
       return [i, [here[0] + b[0] - a[0], here[1] + b[1] - a[1]] as P] as const;
     }));
     const d = pts.reduce((sum, i) => [sum[0] + (to.get(i)![0] - atomPos(out, i)[0]) / pts.length, sum[1] + (to.get(i)![1] - atomPos(out, i)[1]) / pts.length] as P, [0, 0] as P);
     res = E.translateAtoms(res, new Set(f), d);
-    res = { ...res, atoms: res.atoms.map((a, i) => (to.has(i) ? { ...a, location: [to.get(i)![0], to.get(i)![1], 0] as [number, number, number] } : a)) };
+    res = { ...res, atoms: res.atoms.map((a, i) => (to.has(i) ? { ...a, location: [to.get(i)![0], to.get(i)![1], depthOf(res, a.centre!.atoms)] as [number, number, number] } : a)) };
   }
   return res;
+}
+// Clean Up in 3D (core/layout3d.ts): the structures with a selected atom, or all, given a 3D shape; each allyl's η
+// point then goes back onto its arc (as seen), and a reaction's row is spaced again as after Clean Up.
+function cleanAll3d(m: Molecule): Molecule {
+  let out = clean3d(m, new Set([...selection].filter((i) => m.atoms[i])));
+  out = { ...out, atoms: out.atoms.map((a, i) => {
+    const path = a.centre && !a.centre.variable ? oddChain(out, a.centre.atoms) : undefined;
+    if (!path) return a;
+    const q = allylArc(out, path, metalAt(out, i)).mid;
+    return { ...a, location: [q[0], q[1], a.location[2] ?? 0] as [number, number, number] };
+  }) };
+  const arrows = reactionArrows(out), a = arrows[0];
+  if (arrows.length !== 1 || Math.abs(a.to[1] - a.from[1]) > 0.25 * Math.abs(a.to[0] - a.from[0]) || a.to[0] <= a.from[0]) return out;
+  return spaceRow(out, a, false, stepsOf(m)[0], m);
 }
 function cleanAll(m: Molecule): Molecule {
   // A structure turned in 3D (or read with depth) is left as it is: cleanUp skips it, so it keeps its shape.
@@ -547,6 +569,15 @@ function inPolygon([x, y]: P, poly: P[]): boolean {
   }
   return inside;
 }
+// What a frame (or lasso) takes: the atoms inside it, arrows and brackets with both ends inside, text whose middle is inside.
+function within(m: Molecule, inside: (q: P) => boolean): { atoms: number[]; items: number[] } {
+  return {
+    atoms: m.atoms.flatMap((_, i) => (inside(atomPos(m, i)) ? [i] : [])),
+    items: [...(m.arrows ?? []).filter((a) => inside(a.from) && inside(a.to)).map((a) => a.id),
+      ...(m.shapes ?? []).filter((sh) => isBracket(sh) && inside(sh.from) && inside(sh.to)).map((sh) => sh.id),
+      ...(m.captions ?? []).filter((c) => { const [x0, y0, x1, y1] = captionBox(c); return inside([(x0 + x1) / 2, (y0 + y1) / 2]); }).map((c) => c.id)],
+  };
+}
 const deleteSelection = (m: Molecule) => deleteItems(selection.size ? E.removeAtoms(m, selection) : m, carried(m));
 // The selection's box (bond lengths, y up): its atoms, arrows, text and brackets.
 function selectionBox(m: Molecule): [number, number, number, number] | undefined {
@@ -637,8 +668,11 @@ function rotateSelection(m: Molecule, centre: P, degrees: number): Molecule {
 // Atoms turned in space about a centre (Ctrl and the rotation handle): by ay about the upright axis (left and right),
 // then by ax about the level one (up and down), in radians. Their depth (z) is kept, and the molfile writes it, so the
 // structure is 3D from then on (as VectorMol's 3D rotation). Brackets round them fit round them again.
-function rotate3D(m: Molecule, ids: Set<number>, centre: P, ax: number, ay: number): Molecule {
-  const list = [...ids].filter((i) => m.atoms[i]);
+function rotate3D(m: Molecule, given: Set<number>, centre: P, ax: number, ay: number): Molecule {
+  // An η bond's point turns with its π system when all of that is turned (a box selection leaves the points out), so
+  // the bond still meets the middle of the ring.
+  const ids = new Set([...given, ...m.atoms.flatMap((a, i) => (a.centre && a.centre.atoms.every((j) => given.has(j)) ? [i] : []))]);
+  const list = [...ids].filter((i) => m.atoms[i] && !m.atoms[i].centre);
   if (!list.length) return m;
   const zc = list.reduce((s, i) => s + (m.atoms[i].location[2] ?? 0), 0) / list.length;
   const [ca, sa, cb, sb] = [Math.cos(ay), Math.sin(ay), Math.cos(ax), Math.sin(ax)];
@@ -703,7 +737,7 @@ function draw() {
     const [a, b] = m.bonds[marks.bond].atoms.map((i) => atomPos(m, i));
     el("line", { class: "hover", x1: a[0] * L, y1: -a[1] * L, x2: b[0] * L, y2: -b[1] * L, "stroke-width": L * 0.4, "stroke-linecap": "round" }, g);
   }
-  // Octet's joining guide: follows the pointer after the first mark, then links both marked atoms.
+  // The joining guide: follows the pointer after the first mark, then links both marked atoms.
   if (!preview && marks.join.length && (marks.join.length === 2 || !marks.leave.length)) {
     const a = atomPos(m, marks.join[0]);
     const end = marks.join[1] ?? (hover.atom !== marks.join[0] ? hover.atom : undefined);
@@ -757,6 +791,11 @@ function draw() {
       for (const i of snap.atoms) el("circle", { class: "sel", cx: m.atoms[i].location[0] * L, cy: -m.atoms[i].location[1] * L, r: L * 0.28 }, g);
       for (const k of enclosed(m, { ...snap.sh, id: 0 }).crossing) { const [p, q] = m.bonds[k].atoms.map((i) => atomPos(m, i)); el("line", { class: "hover", x1: p[0] * L, y1: -p[1] * L, x2: q[0] * L, y2: -q[1] * L, "stroke-width": L * 0.3, "stroke-linecap": "round" }, g); }
       paint({ atoms: [], bonds: [], shapes: [{ ...snap.sh, id: 0 }] }, g);
+    } else if (tool.kind === "erase") {
+      // The Erase tool's box: what goes on release marked in red.
+      const r = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+      for (const i of within(m, (q) => inBox(q, r)).atoms) el("circle", { class: "markleave", cx: m.atoms[i].location[0] * L, cy: -m.atoms[i].location[1] * L, r: L * 0.22 }, g);
+      el("rect", { class: "band erase", x: r[0] * L, y: -r[3] * L, width: (r[2] - r[0]) * L, height: (r[3] - r[1]) * L }, g);
     } else el("rect", { class: "band", x: Math.min(a[0], b[0]) * L, y: -Math.max(a[1], b[1]) * L, width: Math.abs(a[0] - b[0]) * L, height: Math.abs(a[1] - b[1]) * L }, g);
   }
   // Atom numbers (setDisplayAtomNumbers): each atom's number in the molfile, from 1, small and grey at its upper right.
@@ -790,10 +829,10 @@ function paint(m: Molecule, g: Element): Drawing {
     el("text", { x: c.x * L, y: -c.y * L, "font-family": STYLE.font, "font-size": (c.size ?? 10) * 4 / 3, "text-anchor": c.align === "centre" ? "middle" : c.align === "right" ? "end" : "start", fill: "currentColor" }, g, c.text);
   }
   // The arc across an allyl bonded η3 (or a pentadienyl η5), as chemists draw it (allylArc).
-  for (const a of m.atoms) {
+  for (const [i, a] of m.atoms.entries()) {
     const path = a.centre && !a.centre.variable ? oddChain(m, a.centre.atoms) : undefined;
     if (!path) continue;
-    const arc = allylArc(m, path), px = (q: [number, number]) => `${(q[0] * L).toFixed(2)} ${(-q[1] * L).toFixed(2)}`;
+    const arc = allylArc(m, path, metalAt(m, i)), px = (q: [number, number]) => `${(q[0] * L).toFixed(2)} ${(-q[1] * L).toFixed(2)}`;
     el("path", { d: `M${px(arc.from)}Q${px(arc.control)} ${px(arc.to)}`, fill: "none", stroke: "currentColor", "stroke-width": STYLE.line, "stroke-linecap": "round" }, g);
   }
   // Brackets (repeat units, or brackets from a ChemDraw file) with their label, n or the repeat count, at the lower right.
@@ -827,7 +866,17 @@ let lastClick: { atom?: number; time: number; changed: boolean; at?: P } | undef
 let press: { p: P; screen: P; atom?: number; bond?: number; moved: boolean; pan?: boolean; moving?: boolean;
   rotate?: { centre: P; start: number; reach: number; mode?: "turn" | "3d"; bond?: BondHandle }; grip?: { id: number; which: "from" | "to" }; was?: boolean; base?: { atoms: Set<number>; items: Set<number> }; end?: P } | undefined;
 
+// A hint beside the pointer (empty text: none), as a tooltip but at once and changing with what is under the pointer.
+const tip = document.body.appendChild(Object.assign(document.createElement("div"), { className: "tip", hidden: true }));
+function showTip(text: string, e?: PointerEvent) {
+  tip.hidden = !text;
+  if (!text) return;
+  if (tip.textContent !== text) tip.textContent = text;
+  if (e) { tip.style.left = `${Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${e.clientY + 18}px`; }
+}
+svg.addEventListener("pointerleave", () => showTip(""));
 svg.addEventListener("pointerdown", (e) => {
+  showTip("");
   pendingByproduct = false;
   svg.focus();
   target = undefined;
@@ -894,7 +943,7 @@ svg.addEventListener("pointermove", (e) => {
   if (!press) {
     const atom = E.getAtomAt(doc, p, 0.3), bond = atom === undefined ? E.getBondAt(doc, p, 0.2) : undefined, item = atom === undefined && bond === undefined ? itemAt(doc, p) : undefined;
     // The end of the bond just drawn keeps the typing (and its mark) while the pointer is over nothing or over it; over
-    // another atom or a bond the mark lets go and follows the pointer, as in Octet.
+    // another atom or a bond the mark lets go and follows the pointer.
     if (target && (bond !== undefined || (atom !== undefined && atom !== target.atom && atom !== target.under))) { target = undefined; hover = { atom, bond, item }; draw(); }
     if (atom !== hover.atom || bond !== hover.bond || item !== hover.item) { hover = { atom, bond, item }; draw(); }
     const guide = svg.querySelector(".join-line");
@@ -903,8 +952,12 @@ svg.addEventListener("pointermove", (e) => {
       guide.setAttribute("x2", String(q[0] * L)); guide.setAttribute("y2", String(-q[1] * L));
     }
     const handle = rotationHandle(doc);
-    const onGrip = (tool.kind === "select" || tool.kind === "arrow") && gripAt(doc, p);
-    svg.style.cursor = onGrip ? "move" : handle && dist(p, handle.at) * view.zoom * L <= HANDLE_HIT ? "grab" : "";
+    const onGrip = (tool.kind === "select" || tool.kind === "arrow") && gripAt(doc, p), onHandle = !!handle && dist(p, handle.at) * view.zoom * L <= HANDLE_HIT;
+    svg.style.cursor = onGrip ? "move" : onHandle ? "grab" : "";
+    // Over the turn handle, what it does with this selection (so Ctrl, the 3D turn, is found).
+    showTip(onHandle && !onGrip ? (handle!.bond
+      ? T("Drag: turn the molecule in 15° steps · Ctrl+drag: turn it in 3D · Double-click: flip the bond's smaller side over", "Ziehen: Molekül in 15°-Schritten drehen · Strg+Ziehen: im Raum (3D) drehen · Doppelklick: kleinere Seite der Bindung umklappen")
+      : T("Drag: turn (Shift: 15° steps) · Ctrl+drag: turn in 3D · Double-click: flip left to right", "Ziehen: drehen (Umschalt: 15°-Schritte) · Strg+Ziehen: im Raum (3D) drehen · Doppelklick: links-rechts spiegeln")) : "", e);
     return;
   }
   if (!press.moved && Math.hypot(e.clientX - press.screen[0], e.clientY - press.screen[1]) < 4) return;
@@ -979,13 +1032,12 @@ svg.addEventListener("pointermove", (e) => {
           const box = [Math.min(press.p[0], p[0]), Math.min(press.p[1], p[1]), Math.max(press.p[0], p[0]), Math.max(press.p[1], p[1])];
           inside = (q) => inBox(q, box);
         }
-        const base = press.base ?? { atoms: new Set<number>(), items: new Set<number>() };
-        selection = new Set([...base.atoms, ...doc.atoms.flatMap((_, i) => (inside(atomPos(doc, i)) ? [i] : []))]);
-        items = new Set([...base.items, ...(doc.arrows ?? []).filter((a) => inside(a.from) && inside(a.to)).map((a) => a.id),
-          ...(doc.shapes ?? []).filter((sh) => isBracket(sh) && inside(sh.from) && inside(sh.to)).map((sh) => sh.id),
-          ...(doc.captions ?? []).filter((c) => { const [x0, y0, x1, y1] = captionBox(c); return inside([(x0 + x1) / 2, (y0 + y1) / 2]); }).map((c) => c.id)]);
+        const base = press.base ?? { atoms: new Set<number>(), items: new Set<number>() }, got = within(doc, inside);
+        selection = new Set([...base.atoms, ...got.atoms]);
+        items = new Set([...base.items, ...got.items]);
       }
       break;
+    case "erase": band = [press.p, p]; break; // the Erase tool's box: all in it goes on release
     default: return;
   }
   draw();
@@ -1015,6 +1067,13 @@ svg.addEventListener("pointerup", (e) => {
     const snap = snapBrackets(doc, box);
     if (!snap) { say(T("Draw the brackets round the atoms of the repeat unit.", "Die Klammern um die Atome der Wiederholungseinheit ziehen.")); return draw(); }
     return addBrackets(snap.sh);
+  }
+  // The Erase tool's box: every atom in it goes with its bonds, and the arrows, brackets and text in it, as a frame selects them.
+  if (pr.moved && tool.kind === "erase" && box) {
+    const r = [Math.min(box[0][0], box[1][0]), Math.min(box[0][1], box[1][1]), Math.max(box[0][0], box[1][0]), Math.max(box[0][1], box[1][1])];
+    const got = within(doc, (q) => inBox(q, r));
+    if (!got.atoms.length && !got.items.length) return draw();
+    return commit(deleteItems(got.atoms.length ? E.removeAtoms(doc, new Set(got.atoms)) : doc, new Set(got.items)));
   }
   if (pr.moved) {
     if (preview) {
@@ -1289,7 +1348,7 @@ function haptoGroup(m: Molecule, p: P, toward?: P): number[] | undefined {
 // An allyl (an open chain of 3 or 5) is drawn as chemists draw it bonded η3: single bonds, an arc across it, and the
 // bond to the metal meeting the arc (allylArc); its molfile is written as CH2=CH–CH2• all the same (mdl.ts).
 function withHapto(m: Molecule, metal: number, group: number[]): Molecule {
-  const set = new Set(group), path = oddChain(m, group), c = haptoPoint(m, group);
+  const set = new Set(group), path = oddChain(m, group), c = haptoPoint(m, group, m.atoms[metal].location);
   // A whole ring (η5 Cp, η6 arene, η7 C7H7) is drawn aromatic, with its circle, as the molfile holds it: so η5 on a
   // cyclopentadiene's ring cannot be mistaken for η4 on its two double bonds (those four atoms selected keep them).
   const inner = (b: Molecule["bonds"][number]) => set.has(b.atoms[0]) && set.has(b.atoms[1]);
@@ -1305,10 +1364,10 @@ function withHapto(m: Molecule, metal: number, group: number[]): Molecule {
   if (pairs) {
     const twin = (b: Molecule["bonds"][number]) => pairs.some((p) => b.atoms.includes(p[0]) && b.atoms.includes(p[1]));
     const drawn = bonds.map((b) => { if (!inner(b)) return b; const { display: _, stereo: __, ...rest } = b; return { ...rest, type: twin(b) ? 2 : 1 }; });
-    const mids = pairs.map((p) => ({ label: "C", location: [(atomPos(m, p[0])[0] + atomPos(m, p[1])[0]) / 2, (atomPos(m, p[0])[1] + atomPos(m, p[1])[1]) / 2, 0], centre: { atoms: p } }) as Molecule["atoms"][number]);
+    const mids = pairs.map((p) => ({ label: "C", location: [(atomPos(m, p[0])[0] + atomPos(m, p[1])[0]) / 2, (atomPos(m, p[0])[1] + atomPos(m, p[1])[1]) / 2, depthOf(m, p)], centre: { atoms: p } }) as Molecule["atoms"][number]);
     return { ...m, atoms: [...m.atoms, ...mids], bonds: [...drawn, ...mids.map((_, k) => ({ type: 1, atoms: [metal, m.atoms.length + k] as [number, number] }))] };
   }
-  return { ...m, atoms: [...m.atoms, { label: "C", location: [c[0], c[1], 0], centre: { atoms: [...group] } }], bonds: [...bonds, { type: 1, atoms: [metal, m.atoms.length] }] };
+  return { ...m, atoms: [...m.atoms, { label: "C", location: [c[0], c[1], depthOf(m, group)], centre: { atoms: [...group] } }], bonds: [...bonds, { type: 1, atoms: [metal, m.atoms.length] }] };
 }
 // An allyl group that runs into a ring (η3 benzyl: CH2–C(ipso)–C(ortho)): the ring system's double bonds laid out again
 // on its other atoms (the rest of a benzene ring a diene), so each atom keeps its hydrogens: C7H7 with the metal.
@@ -1755,7 +1814,7 @@ const mark = (k: string) => { (bar.lastElementChild as HTMLElement).dataset.k = 
 if (!EMBEDDED) {
   button(T("New", "Neu"), ICON.clear, () => { commit({ atoms: [], bonds: [] }); fit(); });
   mark("new");
-  button(T("Open", "Öffnen"), ICON.open, () => (document.getElementById("file") as HTMLInputElement).click());
+  button(T("Open a MOL or RXN file (also SDF, ChemDraw CDXML, ISIS SKC)", "MOL- oder RXN-Datei öffnen (auch SDF, ChemDraw CDXML, ISIS SKC)"), ICON.open, () => (document.getElementById("file") as HTMLInputElement).click());
   mark("open");
 }
 button(T("Export as MOL/RXN file", "Als MOL/RXN-Datei exportieren"), ICON.save, () => saveFile());
@@ -1773,7 +1832,9 @@ const selectButton = toolButtons[toolButtons.length - 1].b;
 function selectIcon() {
   selectButton.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${settings.lasso ? ICON.lasso : ICON.select}</svg>`; // our own constant markup
   const label = settings.lasso ? T("Select (lasso)", "Auswählen (Lasso)") : T("Select", "Auswählen");
-  selectButton.title = label;
+  // The tooltip says what a click does, so Ctrl+click (the whole molecule) is found.
+  selectButton.title = label + T(": click an atom or bond · Ctrl+click: the whole molecule · drag: all in the frame · Shift: add to the selection",
+    ": Atom oder Bindung anklicken · Strg+Klick: das ganze Molekül · Ziehen: alles im Rahmen · Umschalt: zur Auswahl hinzu");
   selectButton.setAttribute("aria-label", label);
 }
 selectIcon();
@@ -1876,7 +1937,7 @@ function choiceButton(name: string, choices: ToolChoice[], key: "bond" | "mark" 
   show();
   return b;
 }
-// The atom field (as BIOVIA Draw's and Octet's): empty for carbon, showing "Atom/group"; an element or label typed in
+// The atom field: empty for carbon, showing "Atom/group"; an element or label typed in
 // it (N, Pd, OMe, CO2Et) is the Atom tool on its own: a click on an atom makes it that, a click on empty space puts one
 // there. A bond button then takes the bond tool again, its new bonds ending on the field's atom (single bond and F,
 // four clicks on B: BF4-). A hold (or right-click) lists the common atoms and groups. Escape empties it.
@@ -1953,6 +2014,7 @@ mark("field");
   field.addEventListener("contextmenu", (e) => { e.preventDefault(); openMenu(owner, name, list()); });
 }
 toolButton(T("Erase", "Löschen"), ICON.erase, { kind: "erase" }, (t) => t.kind === "erase");
+toolButtons[toolButtons.length - 1].b.title = T("Erase: click an atom, bond, arrow or text · drag: all in the frame", "Löschen: Atom, Bindung, Pfeil oder Text anklicken · Ziehen: alles im Rahmen");
 mark("erase");
 sep();
 // The bonds on one button, as VectorMol's bond menu: hold it or right-click it for the others.
@@ -2011,8 +2073,15 @@ if (MODE !== "mol") {
 }
 if (MODE === "tmpl") { toolButton(T("Attachment point of the template", "Anknüpfungspunkt der Vorlage"), ICON.hotspot, { kind: "hotspot" }, (t) => t.kind === "hotspot"); mark("hotspot"); }
 sep();
-button(T("Clean up structure", "Struktur aufräumen"), ICON.clean, () => { try { commit(cleanAll(doc)); } catch (e) { say((e as Error).message); } });
+// Clean Up: a click cleans up flat (2D); its menu (hold, or right-click) also cleans up in 3D.
+const cleanFlat = () => { try { commit(cleanAll(doc)); } catch (e) { say((e as Error).message); } };
+const cleanSpace = () => { try { commit(cleanAll3d(doc)); say(T("Cleaned up in 3D: Ctrl and the round arrow turn it in space.", "Räumlich (3D) aufgeräumt: Strg und der runde Pfeil drehen es im Raum.")); } catch (e) { say((e as Error).message); } };
+const cleanButton = button(T("Clean up structure (hold for 3D)", "Struktur aufräumen (halten für 3D)"), ICON.clean, cleanFlat);
 mark("clean");
+withMenu(cleanButton, T("Clean up", "Aufräumen"), () => [
+  { text: T("Clean up in 2D (flat)", "Flach (2D) aufräumen"), icon: ICON.clean, run: cleanFlat },
+  { text: T("Clean up in 3D (the selection, or all)", "Räumlich (3D) aufräumen (die Auswahl oder alles)"), glyph: "3D", run: cleanSpace },
+], () => false);
 button(T("Fit to window", "An Fenster anpassen"), ICON.fit, fit);
 mark("fit");
 // Info and help, with the credits: the ? button at the end of the toolbar, or the ? key.
@@ -2041,14 +2110,16 @@ function buildSettings() {
   // Format handed on to the lab journal (handOn): chosen here, unless the lab journal sets it (?format=).
   const formatBox = Object.assign(document.createElement("fieldset"), { className: "setgroup" });
   formatBox.append(Object.assign(document.createElement("legend"), { textContent: T("Format for the lab journal", "Format für das Laborjournal") }));
-  for (const [value, text] of [["v3000", T("V3000 (standard: η and coordinative bonds as drawn; open enventory keeps them)", "V3000 (Standard: η- und koordinative Bindungen wie gezeichnet; open enventory behält sie)")], ["v2000", T("V2000 (every lab journal, also older ones)", "V2000 (jedes Laborjournal, auch ältere)")]] as const) {
-    const radio = Object.assign(document.createElement("input"), { type: "radio", name: "set-format", id: `set-format-${value}`, checked: handOnFormat() === value, disabled: !!hostFormat });
+  for (const [value, text] of [["v3000", T("V3000 (η and coordinative bonds as drawn; open enventory keeps them)", "V3000 (η- und koordinative Bindungen wie gezeichnet; open enventory behält sie)")], ["v2000", T("V2000 (every lab journal, also older ones)", "V2000 (jedes Laborjournal, auch ältere)")]] as const) {
+    const radio = Object.assign(document.createElement("input"), { type: "radio", name: "set-format", id: `set-format-${value}`, checked: handOnFormat() === value, disabled: !!hostFormat || !V3000_ALLOWED });
     radio.addEventListener("change", () => { if (radio.checked) { settings.mdlFormat = value; saveSettings(); } });
     const row = Object.assign(document.createElement("label"), { className: "setrow", htmlFor: radio.id });
+    row.classList.toggle("off", value === "v3000" && !V3000_ALLOWED);
     row.append(radio, text);
     formatBox.append(row);
   }
-  if (hostFormat) formatBox.append(Object.assign(document.createElement("p"), { className: "setnote", textContent: T("Set by the lab journal.", "Vom Laborjournal festgelegt.") }));
+  if (!V3000_ALLOWED) formatBox.append(Object.assign(document.createElement("p"), { className: "setnote", textContent: T("This lab journal takes V2000 only.", "Dieses Laborjournal nimmt nur V2000.") }));
+  else if (hostFormat) formatBox.append(Object.assign(document.createElement("p"), { className: "setnote", textContent: T("Set by the lab journal.", "Vom Laborjournal festgelegt.") }));
   formatBox.append(Object.assign(document.createElement("p"), { className: "setnote", textContent: T("Both formats are read.", "Gelesen werden beide Formate.") }));
   settingsPanel.replaceChildren(Object.assign(document.createElement("h2"), { textContent: T("Settings", "Einstellungen") }), colourRow, helpRow, formatBox);
 }

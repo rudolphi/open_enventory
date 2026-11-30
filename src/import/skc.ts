@@ -1,4 +1,4 @@
-// VectorMol 2's own BIOVIA Draw (.skc) import, Goossen group, Ruhr-Universität Bochum, 2026 (first written for the group's Octet build). Apache License 2.0.
+// VectorMol 2's own BIOVIA Draw (.skc) import, Goossen group, Ruhr-Universität Bochum, 2026. Apache License 2.0.
  // base64 of the file's first bytes, 01 03 00
 export const NOT_SKC = "This file is not a BIOVIA Draw sketch.";
 const MAX_RECORDS = 2_000_000, MAX_DEPTH = 32, MAX_TEXT = 10_000;
