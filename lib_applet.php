@@ -95,7 +95,7 @@ function getAppletHTML1($paramHash=array()) { // part before name
 		$retval="<textarea rows=\"15\" cols=\"100\" id=";
 	break;
 	case "VectorMol2":
-		$retval.="<iframe src=\"VecMol2/index.html?mode=".($paramHash["mode"]??"")."&lang=".$lang."&embedded=true\" onLoad=\"loadTemplates(this);\" id=";
+		$retval.="<iframe src=\"VecMol2/index.html?mode=".($paramHash["mode"]??"")."&lang=".$lang."&embedded=true&v3000=true\" onLoad=\"loadTemplates(this);\" id=";
 	break;
 	default:
 	case "VectorMol":
