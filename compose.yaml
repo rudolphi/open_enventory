@@ -1,7 +1,7 @@
 # Start:  docker compose up -d --build     then open http://localhost:8080: the first time it asks for the
 #         administrator (root) password (chosen there, not stored anywhere)
 # Stop:   docker compose down               (the database stays in the oe-db volume)
-# Settings in .env, all optional (install-docker-linux.sh writes them):
+# Settings in .env, all optional (install-linux.sh writes them):
 #   OE_PORT      where the web server listens, default 127.0.0.1:8080 = only this computer
 #                (on a server: keep 127.0.0.1 and put a web server with HTTPS in front, see README)
 #   OE_LAN_CIDR  local network allowed to connect, e.g. 192.168.1.0/24 (with OE_PORT=<server IP>:8080)

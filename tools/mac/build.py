@@ -22,7 +22,7 @@ version = parser.parse_args().version
 # What the container does not need: the VectorMol 2 source, the Windows build, the icon builder, the Linux
 # installers, the repository's own files.
 SKIP_DIRS = ("vectormol2/", "tools/windows/", "tools/icons/", "tools/mac/", "dist/")
-SKIP_FILES = {"compose.yaml", "install-linux.sh", "install-docker-linux.sh", "install-native-linux.sh", "README.md",
+SKIP_FILES = {"compose.yaml", "install-linux.sh", "README.md",
               "OFFENE-PUNKTE.md", "CHANGELOG.txt", ".gitignore", ".gitattributes"}
 
 files = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf8").split("\0")

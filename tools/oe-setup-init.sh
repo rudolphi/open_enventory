@@ -1,7 +1,7 @@
 #!/bin/sh
 # open enventory: prepares the first use as long as the administrator (root) has no password.
 # Used by the Docker container (docker/entrypoint.sh) and the installation without Docker (systemd unit
-# open-enventory-setup.service, install-native-linux.sh); runs as root, MariaDB must be running.
+# open-enventory-setup.service, install-linux.sh); runs as root, MariaDB must be running.
 #
 #   oe-setup-init.sh [web server user]      default www-data
 #

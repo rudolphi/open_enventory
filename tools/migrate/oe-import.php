@@ -18,7 +18,7 @@ Options:
   --app DIR        open enventory folder (default: found automatically)
 
 Docker:   docker compose exec open-enventory php /var/www/tools/migrate/oe-import.php /tmp/export.sql.gz
-          (install-docker-linux.sh import FILE does that, with a backup before)
+          (install-linux.sh import FILE does that, with a backup before)
 Exit codes: 0 done, 1 error, 2 usage, 3 a database of that name exists (use --replace), 4 no open enventory database in the file,
             5 a single database without name in the file (use --target NAME)
 */

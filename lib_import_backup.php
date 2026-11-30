@@ -23,7 +23,7 @@ along with open enventory.  If not, see <http://www.gnu.org/licenses/>.
 
 /*
 Import of a database backup from an existing (old) open enventory installation, followed by the repair.
-Used by the command line (tools/migrate/oe-import.php: install-docker-linux.sh / install-native-linux.sh import, Windows "Daten übernehmen")
+Used by the command line (tools/migrate/oe-import.php: install-linux.sh import, Windows "Daten übernehmen")
 and by the page import_backup.php (settings, root only).
 
 Accepted files (plain or .gz):

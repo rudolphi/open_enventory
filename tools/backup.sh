@@ -1,7 +1,7 @@
 #!/bin/sh
 # Database backup: all databases (with the user accounts), one dated, compressed file.
-# Works for both installations: in the Docker container (install-docker-linux.sh, compose.yaml) or directly
-# on the server (install-native-linux.sh); root logs in through the socket, no password needed.
+# Works for both installations: in the Docker container (install-linux.sh with Docker, compose.yaml) or directly
+# on the server (install-linux.sh); root logs in through the socket, no password needed.
 #   tools/backup.sh                 -> backups/open-enventory-YYYY-MM-DD_HHMMSS.sql.gz
 #   tools/backup.sh /srv/backups    -> into another folder
 # Restore (overwrites the databases in the file):

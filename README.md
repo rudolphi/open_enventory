@@ -44,12 +44,13 @@ open enventory läuft dann in einem Container von Docker Desktop, erreichbar nur
 
 ## Linux-Server: `install-linux.sh`
 
-Ein Installer für beide Wege. Repository klonen und starten:
+Ein Installer für beide Wege. Eine Zeile im Terminal genügt, für eine neue Installation ebenso wie für ein Update, eine Reparatur oder eine abgebrochene Installation:
 
 ```sh
-sudo git clone -b rub https://github.com/rudolphi/open_enventory.git /opt/open-enventory
-sudo sh /opt/open-enventory/install-linux.sh
+wget -qO- https://raw.githubusercontent.com/rudolphi/open_enventory/rub/install-linux.sh | sudo sh
 ```
+
+Der Installer holt das Programm selbst nach `/opt/open-enventory` (ein anderer Ordner: `… | sudo sh -s -- --dir ORDNER`). Liegt dort schon ein Programmordner ohne laufende Installation – eine ältere Fassung oder ein abgebrochener Versuch –, bringt er ihn auf den neuen Stand; eine laufende Installation lässt er, wie sie ist, bis man im Menü *Aktualisieren* wählt (mit Sicherung vorher). Wer das Repository selbst klont, startet `sudo sh /opt/open-enventory/install-linux.sh`.
 
 Er zeigt, was er auf dem Server vorfindet (Docker, Apache, MariaDB, nginx, MySQL), und fragt, wie installiert werden soll; Enter übernimmt den Vorschlag:
 
@@ -58,17 +59,19 @@ Er zeigt, was er auf dem Server vorfindet (Docker, Apache, MariaDB, nginx, MySQL
 
 Danach führt der gewählte Weg durch seine eigenen Fragen. Ein Passwort wird nicht erzeugt: Nach der Installation zeigt der Installer die Adresse, beim ersten Aufruf im Browser legt man das Administrator-Passwort (`root`) selbst fest, zweimal eingeben; wer die Seite zuerst öffnet, legt es fest. Die erste Anmeldung öffnet das **Datenmanagement** (alte Installation übernehmen, Beispieldaten, neu beginnen). Die Ausgabe bleibt kurz, alle Details stehen in `install.log` (nur auf dem Server lesbar, nicht über den Webserver); bei einem Fehler zeigt der Installer die letzten Zeilen und den Weg zum Log.
 
-Spätere Aufrufe gehen von selbst an den Weg, mit dem installiert wurde:
+Findet der Installer schon eine Installation – hier oder in einem anderen Ordner, mit Docker oder direkt –, sagt er, was er gefunden hat, bleibt bei deren Weg und fragt, was geschehen soll. Eine Installation, die mittendrin abgebrochen ist (Fehler, belegter Port, Strg+C), setzt er dort fort, wo sie stehen geblieben ist, mit den Antworten von vorher. So lässt sich eine neue Version neben einer alten testen: *zusätzlich hier installieren* wählen, der belegte Port wird erkannt und ein freier angeboten; die Daten übernehmen (siehe [Alte Installation übernehmen](#alte-installation-übernehmen-z-b-xampp-oder-linux-mit-php-7)); ist alles gut, die alte stoppen (`sudo docker compose down` in ihrem Ordner) und mit *Port ändern* ihren Port übernehmen.
 
 | Befehl | |
 |---|---|
-| `sudo sh install-linux.sh` | fragt, was geschehen soll: aktualisieren (Enter), Einstellungen ändern, Status oder abbrechen |
-| `sudo sh install-linux.sh update` | Sicherung, neue Version holen (`git pull` des ausgecheckten Branches), neu einrichten |
+| `sudo sh install-linux.sh` | fragt, was geschehen soll: aktualisieren (Enter), reparieren, Port ändern (Docker), Zugriff bzw. Einstellungen ändern, Status, zusätzlich hier neu installieren (wenn die gefundene in einem anderen Ordner liegt) oder abbrechen |
+| `sudo sh install-linux.sh repair` | mit der vorhandenen Version neu einrichten und starten (Daten und Einstellungen bleiben) |
+| `sudo sh install-linux.sh port [PORT]` | Docker: auf einem anderen Port lauschen |
+| `sudo sh install-linux.sh update` | Sicherung, neue Version holen (`git pull` des ausgecheckten Branches; wurde die Versionsgeschichte im Repository neu geordnet, wird der Ordner nach Rückfrage auf den neuen Stand gesetzt), neu einrichten |
 | `sudo sh install-linux.sh status` | läuft open enventory? |
 | `sudo sh install-linux.sh backup` | alle Datenbanken samt Benutzerkonten nach `backups/open-enventory-<Datum>.sql.gz` |
 | `sudo sh install-linux.sh import DATEI` | Sicherung, dann eine alte Datenbank einspielen und reparieren (siehe unten) |
 
-`--docker` oder `--direct` wählen den Weg ohne Rückfrage, `--yes` nimmt alle Vorschläge. Den Ordner `backups/` zusätzlich auf einen anderen Rechner sichern.
+`--docker` oder `--direct` wählen den Weg ohne Rückfrage, `--yes` nimmt alle Vorschläge. Ist der Port (Docker, 8080) schon belegt, sagt der Installer vor dem Bauen, von wem, und bietet einen anderen Port an oder bricht ab. Den Ordner `backups/` zusätzlich auf einen anderen Rechner sichern.
 
 ### 1 – Mit Docker
 
@@ -137,7 +140,7 @@ Danach wird jede Datenbank automatisch repariert, mit open enventorys eigenen Fu
 
 Das [Changelog](CHANGELOG.txt) enthält diese Version und die historischen Versionsnotizen des Originalprojekts ab Februar 2013.
 
-- **Linux-Installation:** `install-docker-linux.sh` baut open enventory aus dem lokalen Projektordner. Die Laufzeitpakete kommen aus den Ubuntu-Paketquellen. Der frühere ZIP-Installer entfällt. Der Linux-Installer unterstützt weiterhin Updates, Statusabfragen, Backups und den Import alter Datenbanken.
+- **Linux-Installation:** `install-linux.sh` (mit Docker) baut open enventory aus dem lokalen Projektordner. Die Laufzeitpakete kommen aus den Ubuntu-Paketquellen. Der frühere ZIP-Installer entfällt. Der Linux-Installer unterstützt weiterhin Updates, Statusabfragen, Backups und den Import alter Datenbanken.
 - **Windows-Installation:** Ein portables Setup bündelt Apache, PHP und MariaDB für den eigenen Rechner.
 - **Datenmanagement:** Datenbanken aus bestehenden Installationen importieren, Sicherungen exportieren, Beispieldaten anlegen und ausgewählte Einträge mit Vorschau und Sicherung löschen.
 - **Skins:** VectorMol (Standard), RUB, Flatly, Dark, System und Classic (das Original-Aussehen). Auswahl oben rechts in der Kopfzeile oder über `?skin=<name>` an jeder Adresse. Gespeichert pro Browser.
@@ -158,7 +161,7 @@ Das [Changelog](CHANGELOG.txt) enthält diese Version und die historischen Versi
 | `tools/icons/` | erzeugt die Liniensymbole aus den eigenen Zeichnungen in `glyphs.mjs` (`node build-icons.mjs`, ohne npm); ganz gezeichnete Symbole in `custom/` |
 | `tools/regenerate_reaction_images.php` | zeichnet gespeicherte Struktur- und Reaktionsbilder neu (z. B. nach einem Import) |
 | `tools/migrate/` | `oe-export.sh` (Export alter Installationen), `oe-import.php` (Import mit Reparatur), `open-enventory-beispiel.sql.gz` (Beispieldatenbank) |
-| `install-linux.sh` | Linux-Installer: fragt, ob mit Docker oder direkt, und ruft dann `install-docker-linux.sh` bzw. `install-native-linux.sh` auf (Installation, Update, Status, Backup, Import) |
+| `install-linux.sh` | der Linux-Installer für beide Wege (mit Docker oder direkt): Installation, Update, Reparatur, Port, Status, Backup, Import |
 | `tools/mac/` | Mac-Installer: `open enventory installieren.command` (richtet Docker Desktop ein, baut und startet den Container), `build.py` (packt `dist/open-enventory-mac-<Version>.zip`) |
 | `tools/windows/` | Windows-Installer: `build.ps1` (Komponenten, Prüfsummen), `open-enventory.iss` (Inno Setup), `runtime/oe.ps1` (Start, Stopp, Backup, Konfiguration) |
 | `tools/backup.sh` | Datenbank-Backup (alle Datenbanken, datiert, komprimiert) |

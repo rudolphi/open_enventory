@@ -13,8 +13,9 @@ tools/windows/stage/
 tools/windows/stage-redist/
 tools/windows/work/
 tools/windows/work-*.iss
-# installer log (install-docker-linux.sh)
+# installer log (install-linux.sh)
 install.log
+.install-state
 # local database dumps in the project folder (e.g. a demo database to import)
 /*.sql
 /*.sql.gz

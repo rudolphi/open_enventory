@@ -118,7 +118,7 @@ Copy-Item (Join-Path $pear.FullName "LICENSE*") "$Stage\pear\" -ErrorAction Sile
 Step "open enventory"
 # the application without the repository's own folders and files (Docker, installers, tools, VectorMol 2 source)
 $notApp = @(".git", "docker", "tools", "vectormol2", "dist", "backups") | ForEach-Object { Join-Path $Root $_ }
-Copy-Tree $AppSrc "$Stage\htdocs" $notApp @("compose.yaml", "install-docker-linux.sh", "install-native-linux.sh", "README.md", "OFFENE-PUNKTE.md", "CHANGELOG.txt", ".dockerignore", ".gitignore", ".gitattributes")
+Copy-Tree $AppSrc "$Stage\htdocs" $notApp @("compose.yaml", "install-linux.sh", "README.md", "OFFENE-PUNKTE.md", "CHANGELOG.txt", ".dockerignore", ".gitignore", ".gitattributes")
 # next to htdocs, as in the container (/var/www/tools): import/export, sample database, redrawing of images
 New-Item -ItemType Directory "$Stage\tools\migrate" -Force | Out-Null
 Copy-Item (Join-Path $Root "tools\regenerate_reaction_images.php") "$Stage\tools\"
