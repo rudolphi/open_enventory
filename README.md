@@ -19,9 +19,9 @@ Von einfach nach aufwendig:
 
 ## Windows: eine Datei starten
 
-1. Die Setup-Datei herunterladen: unter [Releases](https://github.com/rudolphi/open_enventory/releases) beim neuesten Eintrag die Datei **`open-enventory-setup-<Version>.exe`** anklicken (unter *Assets*). Zurzeit: [open-enventory-setup-2026.11.29.exe](https://github.com/rudolphi/open_enventory/releases/download/rub-2026.11.29/open-enventory-setup-2026.11.29.exe), eine Testversion aus diesem Branch. Nicht *Code → Download ZIP*: das ist der Quelltext, kein Setup.
+1. Die Setup-Datei herunterladen: unter [Releases](https://github.com/rudolphi/open_enventory/releases) beim neuesten Eintrag die Datei **`open-enventory-setup-<Version>.exe`** anklicken (unter *Assets*). Zurzeit: [open-enventory-setup-2026.11.30.exe](https://github.com/rudolphi/open_enventory/releases/download/rub-2026.11.30/open-enventory-setup-2026.11.30.exe), eine Testversion aus diesem Branch. Nicht *Code → Download ZIP*: das ist der Quelltext, kein Setup.
 2. Die heruntergeladene Datei (im Ordner *Downloads*) doppelklicken. Windows SmartScreen warnt, weil das Setup nicht signiert ist: *Weitere Informationen → Trotzdem ausführen*.
-3. Dem Setup folgen (*Weiter*, *Installieren*). Am Ende ist *open enventory jetzt starten* angehakt: *Fertigstellen* klicken. Der Browser öffnet sich; dort einmal das Administrator-Passwort (`root`) festlegen, zweimal eingeben.
+3. Dem Setup folgen (*Weiter*, *Installieren*). Am Ende ist *open enventory jetzt starten* angehakt: *Fertigstellen* klicken. Der Browser öffnet sich und führt durch die Einrichtung: das Passwort für den Verwalter festlegen (er heißt fest `root`), *Weiter*, im Kasten *Einrichtung* das eigene Benutzerkonto anlegen (oder die Datensicherung einer alten Installation einspielen; deren Benutzer kommen mit) und *Einrichtung abschließen*.
 
 Das Setup installiert open enventory für den angemeldeten Benutzer, **ohne Administratorrechte**: Apache, PHP 8.5 und MariaDB 11.8 liegen im Programmordner (`%LOCALAPPDATA%\Programs\open-enventory`), es werden keine Dienste eingerichtet. Es prüft selbst, was da ist: eine schon installierte Version (dann wird es ein Update, die Daten bleiben), freie Ports (Web ab 8080, Datenbank ab 3307) und die Microsoft-VC++-Laufzeit (fehlt sie, installiert das Setup sie, und Windows fragt einmal nach Administratorrechten). Startmenü:
 
