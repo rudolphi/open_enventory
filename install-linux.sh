@@ -18,6 +18,10 @@
 #   sudo sh install-linux.sh backup           back up the database into backups/
 #   sudo sh install-linux.sh import FILE      back up, then import and repair an old database
 #                                             (tools/migrate/oe-export.sh, mysqldump or phpMyAdmin dump)
+#   sudo sh install-linux.sh takeover [DIR]   Docker: take the data of the installation in DIR (another folder)
+#                                             into this one; that one stays unchanged
+#   sudo sh install-linux.sh remove [DIR]     Docker: back up and remove the installation in DIR (its database
+#                                             on request; its folder stays), then offer its port to this one
 #
 # Two ways; a new installation shows what the server has and asks (Enter takes the suggestion):
 #   1  with Docker: open enventory in its own container, nothing else on the server is touched (on Ubuntu Docker
@@ -70,6 +74,7 @@ assume_yes=0
 backup_cron=0
 import_file=""
 import_opts=""
+other_arg="" # takeover / remove: the folder of the other installation
 
 # ================================================================ common helpers
 case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) de=1 ;; *) de=0 ;; esac
@@ -97,6 +102,7 @@ cancelled() { say "$(t "Abgebrochen, nichts geändert." "Cancelled, nothing chan
 while [ $# -gt 0 ]; do
 	case "$1" in
 		install|update|repair|status|backup) cmd="$1"; cmd_given=1 ;;
+		takeover|remove) cmd="$1"; cmd_given=1; if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then other_arg="$2"; shift; fi ;;
 		port) cmd="port"; cmd_given=1; if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then new_port="$2"; shift; fi ;;
 		import) cmd="import"; cmd_given=1; if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then import_file="$2"; shift; fi ;;
 		--docker) way=docker ;;
@@ -578,10 +584,95 @@ docker_import() {
 	ask_db_password
 	run_step "$(t "Sicherung dieser Installation" "Backup of this installation")" backup_now
 	tmp="/tmp/oe-import-$$.$(basename "$import_file" | sed 's/.*\.gz$/sql.gz/; s/.*\.sql$/sql/')"
-	compose cp "$import_file" "open-enventory:$tmp" >/dev/null
+	compose cp "$import_file" "open-enventory:$tmp" >/dev/null 2>&1 || die "$(t "die Datei kann nicht in den Container kopiert werden" "the file cannot be copied into the container")"
 	import_loop compose exec -T -e OE_DB_PASSWORD="$db_password" open-enventory php /var/www/tools/migrate/oe-import.php "$tmp" --web http://localhost/
 	compose exec -T open-enventory rm -f "$tmp" || true
 	[ "$code" = 0 ] || die "$(t "Import nicht abgeschlossen; diese Installation ist unverändert oder aus der Sicherung wiederherstellbar" "import not completed; this installation is unchanged or restorable from the backup") ($code)"
+}
+
+# ---------------------------------------------------------------- another Docker installation: its data, removing it
+# its port, e.g. 134.147.110.101:8080 (from its .env, or the default)
+port_of() { p=$(sed -n 's/^OE_PORT=//p' "$1/.env" 2>/dev/null | tail -n 1); printf '%s' "${p:-127.0.0.1:$DEFAULT_PORT}"; }
+other_state() { docker ps -a --filter "label=com.docker.compose.project.working_dir=$1" --filter "label=com.docker.compose.service=open-enventory" --format '{{.State}}' 2>/dev/null | head -n 1; }
+# dump_from FOLDER FILE: all databases (with the user accounts) of the Docker installation in FOLDER into FILE
+# (gzip), straight from its container; root logs in through the socket there
+dump_from() {
+	(cd "$1" && docker compose exec -T open-enventory sh -c 'if command -v mariadb-dump >/dev/null; then d=mariadb-dump; else d=mysqldump; fi; $d -u root --all-databases --single-transaction --routines --events') | gzip > "$2"
+	gunzip -c "$2" | tail -n 1 | grep -q "Dump completed" || { echo "the dump is incomplete: $2"; return 1; }
+}
+# save_other FOLDER WHAT -> the file: a backup of the other installation, kept in this installation's backups/
+save_other() {
+	src=$1
+	if [ "$(other_state "$src")" != running ]; then
+		run_step "$(t "Die Installation in $src wird gestartet (für die Sicherung)" "Starting the installation in $src (for the backup)")" sh -c "cd '$src' && docker compose start"
+		i=0; until (cd "$src" && docker compose exec -T open-enventory sh -c 'mariadb-admin ping -u root >/dev/null 2>&1 || mysqladmin ping -u root >/dev/null 2>&1'); do
+			i=$((i + 1)); [ "$i" -le 30 ] || die "$(t "die Datenbank in $src antwortet nicht" "the database in $src does not answer")"; sleep 2
+		done
+	fi
+	mkdir -p "$dir/backups"
+	saved="$dir/backups/$2-$(basename "$src")-$(date +%Y-%m-%d_%H%M%S).sql.gz"
+	run_step "$(t "Sicherung der Datenbanken in $src" "Backing up the databases in $src")" dump_from "$src" "$saved"
+	say "    $saved ($(du -h "$saved" | cut -f1))"
+}
+# pick_other [FOLDER]: the other installation to work with (given, the only one, or chosen from the list)
+pick_other() {
+	if [ -n "${1:-}" ]; then
+		other=$(CDPATH= cd "$1" 2>/dev/null && pwd) || die "$(t "Ordner nicht gefunden:" "folder not found:") $1"
+		[ -f "$other/compose.yaml" ] || die "$(t "in $other ist keine Installation mit Docker" "no installation with Docker in $other")"
+		[ "$other" != "$dir" ] || die "$(t "das ist diese Installation selbst" "that is this installation itself")"
+		return 0
+	fi
+	list=$(printf '%s' "$other_docker" | cut -d'|' -f1 | grep . || true)
+	[ -n "$list" ] || die "$(t "keine andere Installation mit Docker gefunden; den Ordner angeben:" "no other installation with Docker found; give its folder:") sudo sh $(me) $cmd ORDNER"
+	if [ "$(printf '%s\n' "$list" | wc -l)" -eq 1 ]; then other=$list; return 0; fi
+	i=0; printf '%s\n' "$list" | while read -r f; do i=$((i + 1)); say "  $i  $f ($(describe_docker "$f"))"; done
+	n=$(ask_value "$(t "Welche?" "Which one?")" 1)
+	other=$(printf '%s\n' "$list" | sed -n "${n}p")
+	[ -n "$other" ] || cancelled
+}
+
+# takeover [FOLDER]: the data of the other installation into this one (the other one stays as it is)
+docker_takeover() {
+	[ -f "$dir/compose.yaml" ] || die "no installation in $dir (use --dir)"
+	need_root
+	check_docker
+	pick_other "$other_arg"
+	say ""
+	say "$(t "Die Daten der Installation in $other werden in diese ($dir) übernommen; $other selbst bleibt unverändert." "The data of the installation in $other is taken into this one ($dir); $other itself stays unchanged.")"
+	save_other "$other" takeover
+	import_file=$saved
+	docker_import
+	say ""
+	say "$(t "Übernommen. Die Daten aus $other sind jetzt auch hier: http://$(shown_port)" "Taken over. The data from $other is here now as well: http://$(shown_port)")"
+	say "$(t "Anmelden wie in der alten Installation. Ist alles gut, kann die alte entfernt werden (Menü: entfernen)." "Log in as in the old installation. When all is well, the old one can be removed (menu: remove).")"
+}
+
+# remove [FOLDER]: the other installation stopped and taken away (a backup first; its database on request)
+docker_remove() {
+	need_root
+	check_docker
+	pick_other "$other_arg"
+	old_port=$(port_of "$other")
+	say ""
+	say "$(t "Entfernen: open enventory in $other" "Removing: open enventory in $other") ($(describe_docker "$other"))"
+	say "$(t "Vorher werden ihre Datenbanken gesichert (nach $dir/backups); ihr Programmordner bleibt liegen." "Its databases are backed up first (into $dir/backups); its program folder stays.")"
+	ask_yes "$(t "Wirklich entfernen?" "Really remove it?")" n || cancelled
+	save_other "$other" removed
+	if ask_yes "$(t "Auch ihre Datenbank (Docker-Volume) löschen? Die Sicherung von eben bleibt." "Delete its database (Docker volume) too? The backup just made stays.")" n; then
+		run_step "$(t "Die Installation in $other wird entfernt, mit Datenbank" "Removing the installation in $other, with its database")" sh -c "cd '$other' && docker compose down -v --remove-orphans"
+	else
+		run_step "$(t "Die Installation in $other wird entfernt (die Datenbank bleibt im Docker-Volume)" "Removing the installation in $other (its database stays in the Docker volume)")" sh -c "cd '$other' && docker compose down --remove-orphans"
+	fi
+	if grep -qs "$other" /etc/cron.d/open-enventory; then rm -f /etc/cron.d/open-enventory; say "$(t "Ihre nächtliche Sicherung ist abgeschaltet." "Its nightly backup is switched off.")"; fi
+	say "$(t "Entfernt. Ihr Programmordner $other kann gelöscht werden: sudo rm -rf $other" "Removed. Its program folder $other can be deleted: sudo rm -rf $other")"
+	# its port, here
+	if [ -f "$dir/compose.yaml" ] && [ "$other" != "$dir" ] && [ "${old_port##*:}" != "$(current_port | sed 's/.*://')" ]; then
+		say ""
+		if ask_yes "$(t "Ihren Port ${old_port##*:} für diese Installation übernehmen (jetzt $(current_port))?" "Take its port ${old_port##*:} for this installation (now $(current_port))?")" y; then
+			new_port=${old_port##*:}
+			docker_port
+		fi
+	fi
 }
 
 # ================================================================ way 2: directly on the server
@@ -1071,6 +1162,18 @@ if [ -n "$target" ]; then
 			say "$(t "Oder hier in $dir" "Or here in $dir")${v_new:+ ($(t "Programmstand" "program of") $v_new)}:"
 			say "  6  $(t "diese Version zusätzlich installieren, neben der anderen (eigener Port); die andere bleibt unberührt" "install this version as well, next to the other one (a port of its own); the other one stays untouched")"
 		fi
+		# this one is here: the other installations, their data and removing them
+		others=$(printf '%s' "$other_docker" | cut -d'|' -f1 | grep . || true)
+		if [ "$elsewhere" = 0 ] && [ "$target_way" = docker ] && [ -n "$others" ]; then
+			if [ "$(printf '%s\n' "$others" | wc -l)" -eq 1 ]; then
+				v_other=$(version_of "$others")
+				say "$(t "Mit der anderen Installation in $others" "With the other installation in $others")${v_other:+ ($(t "Programmstand" "program of") $v_other)}:"
+			else
+				say "$(t "Mit einer der anderen Installationen (Auswahl folgt):" "With one of the other installations (chosen next):")"
+			fi
+			say "  7  $(t "ihre Daten hierher übernehmen (sie bleibt dabei unverändert; diese hier wird vorher gesichert)" "take its data into this one (it stays unchanged; this one is backed up first)")"
+			say "  8  $(t "sie entfernen (vorher Sicherung; ihre Datenbank auf Wunsch behalten; danach ihren Port hier übernehmen)" "remove it (a backup first; its database kept on request; then take its port for this one)")"
+		fi
 		say "  0  $(t "Abbrechen" "Cancel")"
 		choice=$(ask_value "$(t "Auswahl" "Choice")" 1)
 		case "$choice" in
@@ -1083,6 +1186,8 @@ if [ -n "$target" ]; then
 				target=""
 				if [ -n "$resume_step" ]; then continue_here
 				else [ "$target_way" = docker ] || cancelled; way=docker; cmd=install; fi ;;
+			7) [ "$elsewhere" = 0 ] && [ -n "$others" ] || cancelled; cmd=takeover ;;
+			8) [ "$elsewhere" = 0 ] && [ -n "$others" ] || cancelled; cmd=remove ;;
 			*) cancelled ;;
 		esac
 	fi
@@ -1156,6 +1261,8 @@ case "$way:$cmd" in
 	docker:status) docker_status ;;
 	docker:backup) [ -f "$dir/compose.yaml" ] || die "no installation in $dir (use --dir)"; backup_now ;;
 	docker:import) docker_import ;;
+	docker:takeover) docker_takeover ;;
+	docker:remove) docker_remove ;;
 	native:install) native_install ;;
 	native:update) native_update ;;
 	native:repair) native_repair ;;
@@ -1163,4 +1270,6 @@ case "$way:$cmd" in
 	native:status) native_status ;;
 	native:backup) need_root; backup_now ;;
 	native:import) native_import ;;
+	native:takeover) die "$(t "direkt auf dem Server: eine Sicherung der anderen Installation mit \"import DATEI\" einspielen" "directly on the server: import a backup of the other installation with \"import FILE\"")" ;;
+	native:remove) die "$(t "nur für Installationen mit Docker" "only for installations with Docker")" ;;
 esac
