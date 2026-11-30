@@ -35,6 +35,7 @@ antwortet an Stelle des Laborjournals (<code>labjournalSearch</code>) mit einem 
 <div class="bar">
   <label>Modus <select id="mode"><option value="mol">mol: Struktur</option><option value="rxn" selected>rxn: Reaktion</option><option value="tmpl">tmpl: Vorlage</option></select></label>
   <label>Sprache <select id="lang"><option value="de" selected>de</option><option value="en">en</option></select></label>
+  <label>Laborjournal <select id="host"><option value="oe" selected>open enventory (V3000 erlaubt)</option><option value="v2000">nur V2000 (Sciformation)</option></select></label>
   <button type="button" id="reload">Editor neu laden</button>
 </div>
 
@@ -81,7 +82,8 @@ const EXAMPLE = [
   "  1  2  1  0  0  0  0", "  2  3  1  0  0  0  0", "  2  4  2  0  0  0  0", "M  END", ""].join("\n");
 
 function load() {
-  const q = new URLSearchParams({ mode: document.getElementById("mode").value, lang: document.getElementById("lang").value, embedded: "true" });
+  // open enventory switches V3000 on (v3000=true); a lab journal that reads V2000 only leaves it off.
+  const q = new URLSearchParams({ mode: document.getElementById("mode").value, lang: document.getElementById("lang").value, embedded: "true", ...(document.getElementById("host").value === "oe" ? { v3000: "true" } : {}) });
   frame.src = `../dist/VecMol2/index.html?${q}`;
   say("Editor wird geladen …");
 }
@@ -150,6 +152,7 @@ frame.addEventListener("load", () => {
 document.getElementById("reload").addEventListener("click", load);
 document.getElementById("mode").addEventListener("change", load);
 document.getElementById("lang").addEventListener("change", load);
+document.getElementById("host").addEventListener("change", load);
 document.getElementById("send").addEventListener("click", send);
 document.getElementById("ok").addEventListener("click", ok);
 document.getElementById("example").addEventListener("click", () => { box.value = EXAMPLE; send(); });

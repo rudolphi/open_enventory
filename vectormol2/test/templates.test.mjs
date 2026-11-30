@@ -14,13 +14,13 @@ const FROZEN = [
   ["Organometallics", [["Ferrocene", 13, 12], ["Cp2ZrCl2", 15, 14], ["Cp*M", 12, 11], ["(η6-Benzene)M", 8, 7], ["(η6-p-Cymene)M", 12, 11], ["(Benzene)Cr(CO)3", 14, 13], ["(tBu3P)Pd(Ph)Br", 9, 9], ["(Cy3P)Pd(Ph)Cl", 9, 9], ["(tBu3P)Pd(Ph)X", 9, 9], ["[(η3-Allyl)PdCl]2", 12, 10], ["(η3-Allyl)PdCl(PPh3)", 7, 5], ["PEPPSI-IPr", 39, 42], ["(IMes)Pd(η3-allyl)Cl", 29, 30], ["NiCl2(PPh3)2 (tetrahedral)", 5, 4], ["Ni(CO)4", 9, 8], ["Rh2(OAc)4", 18, 21]]],
   ["Ligands", [["PPh3", 19, 21], ["PCy3", 19, 21], ["P(t-Bu)3", 13, 12], ["dppe", 28, 31], ["dppf", 15, 14], ["BINAP", 46, 53], ["Xantphos", 42, 48], ["XPhos", 34, 37], ["SPhos", 29, 32], ["bpy", 12, 13], ["phen", 14, 16], ["cod", 8, 8], ["nbd", 7, 8], ["coe", 8, 8], ["dba", 18, 19], ["acacH", 7, 6], ["IMes", 23, 25], ["IPr", 29, 31], ["DMAP", 9, 9], ["TMEDA", 8, 7]]],
 ];
-// Drawn in perspective (a 3D build projected, depth kept): its bonds are foreshortened.
-const PERSPECTIVE = new Set(["Rh2(OAc)4"]);
+// Built in 3D (depth kept, plain bonds): the organometallics and ligands that sit on a metal in space. Their bonds are
+// length 1 in space, foreshortened in the picture.
+const SPACE = new Set(["Ferrocene", "Cp2ZrCl2", "Cp*M", "(η6-Benzene)M", "(η6-p-Cymene)M", "(Benzene)Cr(CO)3", "NiCl2(PPh3)2 (tetrahedral)", "Ni(CO)4", "Rh2(OAc)4", "dppf", "cod", "nbd"]);
 
 const items = library.flatMap((c) => c.items);
 const d = (m, i, j) => Math.hypot(m.atoms[i].location[0] - m.atoms[j].location[0], m.atoms[i].location[1] - m.atoms[j].location[1]);
-// A bond to a π centre, or between two atoms of one π ring (drawn in perspective): not of length 1.
-const eta = (m, b) => b.atoms.some((i) => m.atoms[i].centre) || m.atoms.some((a) => a.centre && b.atoms.every((i) => a.centre.atoms.includes(i)));
+const d3 = (m, i, j) => Math.hypot(d(m, i, j), m.atoms[i].location[2] - m.atoms[j].location[2]);
 
 test('same categories, names and order, same numbers of atoms and bonds', () => {
   assert.deepEqual(library.map((c) => c.en), FROZEN.map(([en]) => en));
@@ -37,29 +37,53 @@ test('every coordinate is a finite number', () => {
   }
 });
 
-test('bonds have length 1 (within 5%), π bonds and perspective drawings aside', () => {
-  for (const { name, mol } of items) {
-    if (PERSPECTIVE.has(name)) continue;
-    for (const b of mol.bonds) if (!eta(mol, b)) {
-      const l = d(mol, ...b.atoms);
-      assert.ok(Math.abs(l - 1) <= 0.05, `${name}: bond ${b.atoms} has length ${l.toFixed(3)}`);
+test('bonds have length 1 in space (within 5%), bonds to a π centre aside', () => {
+  for (const { name, mol } of items) for (const b of mol.bonds) if (!b.atoms.some((i) => mol.atoms[i].centre)) {
+    const l = d3(mol, ...b.atoms);
+    assert.ok(Math.abs(l - 1) <= 0.05, `${name}: bond ${b.atoms} has length ${l.toFixed(3)}`);
+  }
+});
+
+// What a turn in 3D (Ctrl and the turn handle) shows: a π ring flat, square to the axis from its metal through its
+// middle, its η point at its middle in space; a tetrahedral metal's bonds at 109.5°.
+test('3D templates have true 3D geometry (as turning them shows)', () => {
+  const v = (m, i) => m.atoms[i].location, minus = (a, b) => a.map((x, k) => x - b[k]);
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = (a) => Math.hypot(...a), dotp = (a, b) => a.reduce((s, x, k) => s + x * b[k], 0);
+  const deg = (a, b) => (Math.acos(Math.min(1, Math.abs(dotp(a, b)) / (norm(a) * norm(b)))) * 180) / Math.PI;
+  for (const { name, mol } of items) if (SPACE.has(name)) mol.atoms.forEach((a, c) => {
+    if (!a.centre || a.centre.atoms.length < 5) return;
+    const ring = a.centre.atoms, mid = [0, 1, 2].map((k) => ring.reduce((s, i) => s + v(mol, i)[k], 0) / ring.length);
+    assert.ok(norm(minus(v(mol, c), mid)) < 0.01, `${name}: η point ${c} off its ring's middle in space`);
+    const normal = cross(minus(v(mol, ring[0]), mid), minus(v(mol, ring[1]), mid));
+    for (const i of ring) assert.ok(Math.abs(dotp(minus(v(mol, i), mid), normal)) / norm(normal) < 0.01, `${name}: ring of ${c} not flat`);
+    const metal = mol.bonds.find((b) => b.atoms.includes(c)).atoms.find((i) => i !== c);
+    assert.ok(deg(minus(v(mol, metal), mid), normal) < 1, `${name}: ring of ${c} not square to its metal's axis (${deg(minus(v(mol, metal), mid), normal).toFixed(1)}°)`);
+  });
+  for (const name of ["Ni(CO)4", "NiCl2(PPh3)2 (tetrahedral)"]) {
+    const { mol } = items.find((i) => i.name === name), ls = mol.bonds.filter((b) => b.atoms.includes(0)).map((b) => minus(v(mol, b.atoms.find((i) => i)), v(mol, 0)));
+    for (let p = 0; p < 4; p++) for (let q = p + 1; q < 4; q++) {
+      const t = (Math.acos(dotp(ls[p], ls[q]) / (norm(ls[p]) * norm(ls[q]))) * 180) / Math.PI;
+      assert.ok(Math.abs(t - 109.47) < 1, `${name}: ${t.toFixed(1)}°`);
     }
   }
 });
 
-test('perspective drawings have median bond length 1', () => {
-  for (const { name, mol } of items) if (PERSPECTIVE.has(name)) {
-    const ls = mol.bonds.map((b) => d(mol, ...b.atoms)).sort((p, q) => p - q);
-    assert.ok(Math.abs(ls[ls.length >> 1] - 1) < 0.01, name);
+test('flat templates are flat; organometallics are built in 3D, without bold bonds or wedges', () => {
+  for (const { name, mol } of items) {
+    const deep = mol.atoms.some((a) => Math.abs(a.location[2]) > 1e-9);
+    assert.equal(deep, SPACE.has(name), name);
+    if (SPACE.has(name)) assert.ok(mol.bonds.every((b) => !b.stereo && !b.display), name);
   }
 });
 
-test('no two atoms closer than 0.45 (a π centre and its own ring atoms aside)', () => {
+test('no two atoms closer than 0.45 in the picture (a π centre and its own ring atoms aside; a bond seen at a slant in a 3D template 0.3)', () => {
   for (const { name, mol } of items) {
-    const n = mol.atoms.length;
+    const n = mol.atoms.length, bonded = new Set(mol.bonds.map((b) => `${Math.min(...b.atoms)} ${Math.max(...b.atoms)}`));
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const own = mol.atoms[i].centre?.atoms.includes(j) || mol.atoms[j].centre?.atoms.includes(i);
-      if (!own) assert.ok(d(mol, i, j) >= 0.45, `${name}: atoms ${i} and ${j} are ${d(mol, i, j).toFixed(3)} apart`);
+      const least = SPACE.has(name) && bonded.has(`${i} ${j}`) ? 0.3 : 0.45;
+      if (!own) assert.ok(d(mol, i, j) >= least, `${name}: atoms ${i} and ${j} are ${d(mol, i, j).toFixed(3)} apart`);
     }
   }
 });

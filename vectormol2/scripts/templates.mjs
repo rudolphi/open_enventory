@@ -211,88 +211,159 @@ function swapBranches(m, c, centresSet) {
   return withPoints(m, P.map((p, i) => (best.sa.has(i) || best.sb.has(i) ? reflect(p) : p)));
 }
 
-// ---- π rings in perspective ----
+// ---- π rings in 3D ----
 
-// A ring of n atoms (bond length 1 across, depth shrunk by k) round `centre`, its axis `normal` (towards the metal) in
-// the picture. Its front (bold bond, or the atom where two wedges' wide ends meet) is nearest the viewer, drawn on the
-// lower side; of the front's neighbours the lower-numbered goes left. Returns the ring's points and a radial direction
-// per atom (for substituents).
-function piRing(mol, ringAtoms, centre, normal, k = 0.45) {
+// 3D helpers.
+const add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mul3 = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const len3 = (a) => Math.hypot(a[0], a[1], a[2]);
+const unit3 = (a) => mul3(a, 1 / (len3(a) || 1));
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const at3 = (p, z = 0) => [p[0], p[1], p[2] ?? z];
+// The whole complex tipped towards the viewer about the level axis, once it is built upright (π rings edge on): by this
+// much a ring shows as an ellipse 0.45 as deep as wide. One rigid turn, so each ring stays square to its metal's axis
+// and the complex keeps its shape when it is turned further in 3D.
+const TILT = Math.asin(0.45) / DEG;
+
+// A regular ring of n atoms (bond length 1) round `centre`, square to `normal` (its axis towards the metal, in the
+// picture plane): spanning the across axis and the depth, so it is seen edge on until the complex is tipped (TILT). A
+// bond is in front (an atom for an odd ring: its back, towards a metal above, a bond, not an atom whose substituent,
+// Cp*'s methyl, would run into the metal); of the n ways round, the one that puts substituted atoms (p-cymene's methyl
+// and isopropyl, dppf's PPh2) at the sides, the right first. Returns the ring's points, a radial direction per atom
+// (unit, for substituents) and the ring's two axes.
+function piRing(mol, ringAtoms, centre, normal, turn = 0) {
   const set = new Set(ringAtoms), n = ringAtoms.length, R = 1 / (2 * Math.sin(Math.PI / n));
   const rb = mol.bonds.filter((b) => set.has(b.atoms[0]) && set.has(b.atoms[1]));
-  const ringNb = (i) => rb.flatMap((b) => (b.atoms[0] === i ? [b.atoms[1]] : b.atoms[1] === i ? [b.atoms[0]] : []));
-  const bold = rb.find((b) => b.display === 'bold');
-  const wide = ringAtoms.find((i) => rb.filter((b) => b.stereo === 1 && b.atoms[1] === i).length === 2);
-  // Back (depth) axis: along the normal, pointing up (or right); the major axis across it.
-  let back = unit(normal);
-  if (back[1] < -1e-9 || (Math.abs(back[1]) < 1e-9 && back[0] < 0)) back = mul(back, -1);
-  const major = [back[1], -back[0]]; // back turned clockwise: left to right as seen
-  const major2 = major[0] < 0 ? mul(major, -1) : major;
-  let seq, start;
-  if (bold) {
-    const [a, b] = [...bold.atoms].sort((x, y) => x - y); // a left, b right
-    seq = [a]; for (let p = b, c = a; seq.length < n;) { const nx = ringNb(c).find((x) => x !== p); seq.push(nx); p = c; c = nx; }
-    start = -90 - 180 / n;
-  } else {
-    const f = wide ?? ringAtoms[0], [l] = ringNb(f).sort((x, y) => x - y);
-    seq = [f]; for (let p = f, c = l; seq.length < n;) { seq.push(c); const nx = ringNb(c).find((x) => x !== p); p = c; c = nx; }
-    start = -90;
-  }
-  const pts = new Map(), radial = new Map();
+  const ringNb = (i) => rb.flatMap((b) => (b.atoms[0] === i ? [b.atoms[1]] : b.atoms[1] === i ? [b.atoms[0]] : [])).sort((x, y) => x - y);
+  // The across axis at right angles to the normal, left to right (or upwards); the depth axis towards the viewer.
+  const major = unit([normal[1], -normal[0]]), across = major[0] < -1e-9 || (Math.abs(major[0]) < 1e-9 && major[1] < 0) ? mul(major, -1) : major;
+  const e1 = [across[0], across[1], 0], e2 = [0, 0, -1];
+  const a = Math.min(...ringAtoms), b = ringNb(a)[0];
+  const seq = [a];
+  for (let p = b, c = a; seq.length < n;) { const nx = ringNb(c).find((x) => x !== p); seq.push(nx); p = c; c = nx; }
+  const base = n % 2 ? -90 : -90 - 180 / n, nb = nbrs(mol), out = (i) => nb[i].some((j) => !set.has(j) && !mol.atoms[j].centre);
+  const fit = (s) => seq.reduce((t, i, j) => { const c = Math.cos((s - (360 * j) / n) * DEG); return t + (out(i) ? 10 * Math.abs(c) + c : 0); }, 0);
+  const start = range(0, n - 1, 1).map((k) => base + turn - (360 * k) / n).reduce((best, s) => (fit(s) > fit(best) + 1e-9 ? s : best));
+  const c3 = at3(centre), pts = new Map(), radial = new Map();
   seq.forEach((i, j) => {
-    const t = (start - (360 * j) / n) * DEG, u = Math.cos(t), v = Math.sin(t);
-    pts.set(i, add(centre, add(mul(major2, R * u), mul(back, k * R * v))));
-    radial.set(i, unit(add(mul(major2, u), mul(back, k * v))));
+    const t = (start - (360 * j) / n) * DEG, r = add3(mul3(e1, Math.cos(t)), mul3(e2, Math.sin(t)));
+    pts.set(i, add3(c3, mul3(r, R)));
+    radial.set(i, r);
   });
-  return { pts, radial };
+  return { pts, radial, e1, e2 };
 }
 
 // The centre atom bonded to `metal` for each η ring: its ring atoms.
 const centres = (mol) => mol.atoms.map((a, i) => (a.centre ? i : -1)).filter((i) => i >= 0);
 
-// A π ring with its centre atom at `centre`; substituents radial (and their own substituents laid out flat).
-function placeRing(mol, P, c, centre, normal) {
-  const { pts, radial } = piRing(mol, mol.atoms[c].centre.atoms, centre, normal);
-  P[c] = centre;
+// A π ring with its centre atom at `centre`; substituents radial, in the ring's plane (an isopropyl's two methyls at
+// ±60° from its ring bond, also in that plane).
+function placeRing(mol, P, c, centre, normal, turn = 0) {
+  const { pts, radial, e1, e2 } = piRing(mol, mol.atoms[c].centre.atoms, centre, normal, turn);
+  P[c] = at3(centre);
   for (const [i, p] of pts) P[i] = p;
   const nb = nbrs(mol), ring = new Set(mol.atoms[c].centre.atoms);
   for (const i of ring) for (const j of nb[i]) if (!ring.has(j) && j !== c && !P[j]) {
-    P[j] = add(P[i], radial.get(i));
-    // An isopropyl (cymene): its two methyls at ±60° from the ring bond.
-    const rest = nb[j].filter((x) => x !== i && !P[x]), r = radial.get(i), base = Math.atan2(r[1], r[0]) / DEG;
-    rest.forEach((x, q) => { P[x] = add(P[j], dir(base + (rest.length === 1 ? 60 : q ? -60 : 60))); });
+    const r = radial.get(i), phi = Math.atan2(dot3(r, e2), dot3(r, e1));
+    P[j] = add3(P[i], r);
+    const rest = nb[j].filter((x) => x !== i && !P[x]);
+    rest.forEach((x, q) => { const t = phi + (rest.length === 1 || !q ? 60 : -60) * DEG; P[x] = add3(P[j], add3(mul3(e1, Math.cos(t)), mul3(e2, Math.sin(t)))); });
   }
 }
+// The ring bonds of a π ligand plain: no bold front, no wedges (the depth is real now).
+function plainRings(mol) {
+  const inRing = (b) => mol.atoms.some((a) => a.centre && b.atoms.every((i) => a.centre.atoms.includes(i)));
+  return { ...mol, bonds: mol.bonds.map((b) => { if (!inRing(b)) return b; const { display: _, stereo: __, ...rest } = b; return rest; }) };
+}
+
+// ---- 3D builds: relaxed, then the view chosen ----
+
+// Points moved until each listed pair is at its distance (bonds 1, angles as 1–3 distances, …) and no two other atoms
+// are nearer than `near`: plain gradient steps on the squared misfits, from a starting guess.
+function relax(X, pairs, near = 1.5, steps = 4000) {
+  const pts = X.map((p) => [...p]), n = pts.length, listed = new Set(pairs.map(([i, j]) => `${Math.min(i, j)} ${Math.max(i, j)}`));
+  for (let s = 0; s < steps; s++) {
+    const move = pts.map(() => [0, 0, 0]);
+    const pull = (i, j, want, w) => {
+      const d = sub3(pts[j], pts[i]), l = len3(d) || 1e-6, f = (w * (l - want)) / l;
+      move[i] = add3(move[i], mul3(d, f)); move[j] = sub3(move[j], mul3(d, f));
+    };
+    for (const [i, j, want, w = 1] of pairs) pull(i, j, want, w);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (!listed.has(`${i} ${j}`) && len3(sub3(pts[i], pts[j])) < near) pull(i, j, near, 0.3);
+    for (let i = 0; i < n; i++) pts[i] = add3(pts[i], mul3(move[i], 0.04));
+  }
+  return pts;
+}
+// Bonds of length 1 and each angle as wanted: 120° at an atom in a double bond, 109.5° at any other.
+function shapePairs(mol, extra = []) {
+  const nb = nbrs(mol), sp2 = new Set(mol.bonds.filter((b) => b.type === 2).flatMap((b) => b.atoms));
+  const pairs = mol.bonds.map((b) => [b.atoms[0], b.atoms[1], 1, 4]); // bonds held firmer than angles
+  nb.forEach((l, c) => { for (let p = 0; p < l.length; p++) for (let q = p + 1; q < l.length; q++) pairs.push([l[p], l[q], 2 * Math.sin(((sp2.has(c) ? 120 : 109.47) * DEG) / 2)]); });
+  return [...pairs, ...extra];
+}
+// Points turned about y by a, then tipped about x by t (degrees).
+function turned(X, a, t) {
+  const ca = Math.cos(a * DEG), sa = Math.sin(a * DEG), ct = Math.cos(t * DEG), st = Math.sin(t * DEG);
+  return X.map(([x, y, z]) => { const x1 = x * ca + z * sa, z1 = -x * sa + z * ca; return [x1, y * ct - z1 * st, y * st + z1 * ct]; });
+}
+// Of the views turned by a (over `spins`) and tipped by t (over `tilts`), the one whose picture keeps atoms that are not
+// bonded farthest apart and no bond seen nearly end on.
+function bestView(mol, X, spins, tilts) {
+  const nb = nbrs(mol);
+  let best = null;
+  for (const a of spins) for (const t of tilts) {
+    const R = turned(X, a, t), d = (i, j) => Math.hypot(R[i][0] - R[j][0], R[i][1] - R[j][1]);
+    let near = Infinity;
+    for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) if (!nb[i].includes(j)) near = Math.min(near, d(i, j));
+    const score = Math.min(near, 1.2 * Math.min(...mol.bonds.map((b) => d(...b.atoms))));
+    if (!best || score > best.score + 1e-9) best = { R, score };
+  }
+  return best.R;
+}
+const range = (from, to, step) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, k) => from + k * step);
+// Points framed so `up` points up (+y) and `right` (made square to it) to the right.
+function framed(X, up, right) {
+  const y = unit3(up), x = unit3(sub3(right, mul3(y, dot3(right, y)))), z = cross3(x, y);
+  return X.map((p) => [dot3(p, x), dot3(p, y), dot3(p, z)]);
+}
+const mean3 = (X, ids) => mul3(ids.reduce((s, i) => add3(s, X[i]), [0, 0, 0]), 1 / ids.length);
 
 // ---- Builders for the complexes and the ligands drawn in perspective ----
 
-// Metallocenes, Cp*/arene half-sandwiches: the metal (atom 0) and its rings.
+// Metallocenes, Cp*/arene half-sandwiches: the metal (atom 0) and its rings, built upright (rings edge on, square to
+// their axis through the metal), then the whole complex tipped towards the viewer (TILT). A ring's centre is
+// 1/cos(TILT) from the metal (1.12 bond lengths, near ferrocene's Fe–Cp against C–C), so it shows one bond length away.
 function sandwich(mol, o = {}) {
-  const P = new Array(mol.atoms.length), cs = centres(mol);
-  P[0] = [0, 0];
+  const P = new Array(mol.atoms.length), cs = centres(mol), k = 1 / Math.cos(TILT * DEG);
+  P[0] = [0, 0, 0];
   if (cs.length === 2 && !o.bent) {
-    placeRing(mol, P, cs[0], [0, -1], [0, 1]);
-    placeRing(mol, P, cs[1], [0, 1], [0, -1]);
+    placeRing(mol, P, cs[0], [0, -k], [0, 1]);
+    placeRing(mol, P, cs[1], [0, k], [0, -1]);
   } else if (cs.length === 2) {
-    // Bent metallocene: the rings up and down on the left, the two other ligands on the right.
+    // Bent metallocene: the rings up and down on the left, the two other ligands on the right; each ring turned 18°
+    // (mirror images), half way between an atom and a bond in front, so tipped no ring bond is seen end on.
     const d = 1.3, a = 130;
-    placeRing(mol, P, cs[0], mul(dir(-a), d), dir(180 - a));
-    placeRing(mol, P, cs[1], mul(dir(a), d), dir(a - 180));
+    placeRing(mol, P, cs[0], mul(dir(-a), d), dir(180 - a), 18);
+    placeRing(mol, P, cs[1], mul(dir(a), d), dir(a - 180), -18);
     const rest = nbrs(mol)[0].filter((j) => !P[j]).sort((x, y) => x - y);
-    rest.forEach((j, q) => { P[j] = dir(q ? -35 : 35); });
+    rest.forEach((j, q) => { P[j] = at3(dir(q ? -35 : 35)); });
   } else {
     // Half-sandwich: the ring above the metal (o.below: below it, the metal on top).
     const up = o.below ? -1 : 1;
-    placeRing(mol, P, cs[0], [0, up], [0, -up]);
+    placeRing(mol, P, cs[0], [0, up * k], [0, -up]);
     const rest = nbrs(mol)[0].filter((j) => !P[j]).sort((x, y) => x - y);
-    // Three carbonyls under Cr: straight down and at ±50°, each C≡O straight on.
-    const angles = rest.length === 3 ? [-90, -140, -40] : rest.map((_, q) => -90 - 40 * (rest.length - 1) + 80 * q);
+    // Three carbonyls under Cr: a piano stool, 55° off the axis and 120° apart round it, one in front; each C≡O straight
+    // on. Other numbers of ligands fanned out below in the picture's plane.
+    const legs = rest.length === 3
+      ? [90, 210, 330].map((phi) => [Math.sin(55 * DEG) * Math.cos(phi * DEG), -Math.cos(55 * DEG), Math.sin(55 * DEG) * Math.sin(phi * DEG)])
+      : rest.map((_, q) => at3(dir(-90 - 40 * (rest.length - 1) + 80 * q)));
     rest.forEach((j, q) => {
-      P[j] = dir(angles[q]);
-      for (const x of nbrs(mol)[j]) if (!P[x]) P[x] = mul(dir(angles[q]), 2);
+      P[j] = legs[q];
+      for (const x of nbrs(mol)[j]) if (!P[x]) P[x] = mul3(legs[q], 2);
     });
   }
-  return finish(mol, P);
+  return finish(plainRings(mol), turned(P.map((p) => at3(p)), 0, TILT));
 }
 
 // A regular hexagon hung on atom `ipso` at `at`, its middle one bond further along `way`; from ipso round the ring
@@ -394,20 +465,17 @@ function imesPdAllyl(mol) {
   });
 }
 
-// Tetrahedral metal with four ligands: two in the plane (up left, up right), one wedged, one hashed below; carbonyls
-// straight on.
+// Tetrahedral metal with four ligands, in 3D: two up left and up right, one down in front, one down behind (the ligands
+// in the order of their numbers); carbonyls straight on. Turned 25° and tipped 12° so the two below part; plain bonds
+// (the depth is real, no wedges).
 function tetrahedral(mol) {
-  const P = new Array(mol.atoms.length), nb = nbrs(mol);
-  P[0] = [0, 0];
-  const plain = [], wedge = [], hash = [];
-  for (const b of mol.bonds.filter((b) => b.atoms[0] === 0 || b.atoms[1] === 0)) {
-    const j = b.atoms[0] === 0 ? b.atoms[1] : b.atoms[0];
-    (b.stereo === 1 ? wedge : b.stereo === 6 ? hash : plain).push(j);
-  }
-  plain.sort((x, y) => x - y);
-  const place = (j, deg) => { P[j] = dir(deg); for (const x of nb[j]) if (!P[x]) P[x] = mul(dir(deg), 2); };
-  place(plain[0], 150); place(plain[1], 30); place(wedge[0], 235); place(hash[0], 305);
-  return finish(mol, P);
+  const nb = nbrs(mol), s = Math.sqrt(2 / 3), c = Math.sqrt(1 / 3);
+  const ligands = nb[0].sort((x, y) => x - y), dirs = [[-s, c, 0], [s, c, 0], [0, -c, s], [0, -c, -s]];
+  const X = new Array(mol.atoms.length);
+  X[0] = [0, 0, 0];
+  ligands.forEach((j, q) => { X[j] = dirs[q]; for (const x of nb[j]) if (!X[x]) X[x] = mul3(dirs[q], 2); });
+  const P = turned(X, 25, 12); // a fixed view: seen straight down an axis of its own, a tetrahedron reads as square planar
+  return finish({ ...mol, bonds: mol.bonds.map(({ stereo: _, ...b }) => b) }, P);
 }
 
 // Rh2(OAc)4: the paddlewheel built in 3D (Rh–Rh upright, each acetate a regular pentagon on it, four at 90°), turned
@@ -420,57 +488,47 @@ function paddlewheel(mol) {
   os.forEach((oa, q) => {
     const c = nb[oa].find((x) => x !== 0), ob = nb[c].find((x) => x !== oa && nb[x].includes(1)), me = nb[c].find((x) => x !== oa && x !== ob);
     const phi = 90 * q * DEG, at = (r, y) => [r * Math.cos(phi), y, r * Math.sin(phi)];
-    const r1 = Math.cos(18 * DEG), y1 = 0.5 + Math.sin(18 * DEG), r2 = r1 + Math.sin(54 * DEG);
+    const r1 = Math.cos(18 * DEG), y1 = 0.5 + Math.sin(18 * DEG), r2 = r1 + Math.sin(36 * DEG);
     X[oa] = at(r1, y1); X[ob] = at(r1, -y1); X[c] = at(r2, 0); X[me] = at(r2 + 1, 0);
   });
-  // The view: turned round the Rh–Rh axis by a, then tilted towards the viewer by t; of a 5° grid, the view whose
-  // picture (median bond 1) keeps atoms that are not bonded farthest apart and no bond too short.
-  const view = (a, t) => {
-    const ca = Math.cos(a * DEG), sa = Math.sin(a * DEG), ct = Math.cos(t * DEG), st = Math.sin(t * DEG);
-    const R = X.map(([x, y, z]) => { const x1 = x * ca + z * sa, z1 = -x * sa + z * ca; return [x1, y * ct - z1 * st, y * st + z1 * ct]; });
-    const ls = mol.bonds.map((b) => Math.hypot(R[b.atoms[0]][0] - R[b.atoms[1]][0], R[b.atoms[0]][1] - R[b.atoms[1]][1])).sort((p, q) => p - q), k = 1 / ls[ls.length >> 1];
-    const P = R.map((p) => [p[0] * k, p[1] * k]), Z = R.map((p) => p[2] * k);
-    let near = Infinity;
-    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (!nb[i].includes(j)) near = Math.min(near, Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]));
-    return { P, Z, score: Math.min(near, 1.2 * ls[0] * k) };
-  };
-  let best = null;
-  for (let a = 0; a < 90; a += 5) for (let t = 0; t <= 60; t += 5) { const v = view(a, t); if (!best || v.score > best.score + 1e-9) best = v; }
-  const { P, Z } = best;
-  return finish(mol, P, Z);
+  // The view: turned round the Rh–Rh axis by a, then tilted towards the viewer by t (5° grid); bonds stay length 1 in 3D.
+  return finish(mol, bestView(mol, X, range(0, 85, 5), range(0, 60, 5)));
 }
 
-// cod as a tub (both C=C downwards, as it sits on a metal), nbd with its CH2 bridge above, all bonds of length 1.
+// cod in 3D as it sits on a metal: a tub, both C=C below and parallel (ring order 0=1-2-3-4=5-6-7-0; the two C=C
+// cis about each other). Relaxed to bonds of length 1 and its angles, framed with the C=C at the bottom (the metal's
+// side), the one C=C on the left and the other on the right, then tipped 50° towards the viewer: the tub from the
+// side and above, its C=C as the two legs.
 function cod(mol) {
-  // Ring order 0=1-2-3-4=5-6-7-0: the C=C legs 0=1 (left) and 5=4 (right), the inner bridge 2-3, the outer 7-6.
-  const P = new Array(8), a = 50 * DEG, leg = 105 * DEG;
-  const x2 = -0.5, p1 = [x2 - Math.cos(a), 0], p2 = [x2, Math.sin(a)];
-  const p0 = add(p1, [Math.cos(leg), Math.sin(leg)]), dx = -0.5 - p0[0], p7 = [-0.5, p0[1] + Math.sqrt(1 - dx * dx)];
-  const m = (p) => [-p[0], p[1]];
-  P[0] = p0; P[1] = p1; P[2] = p2; P[3] = m(p2); P[4] = m(p1); P[5] = m(p0); P[6] = m(p7); P[7] = p7;
-  return finish(mol, P);
+  const guess = [[-1.2, 0, 0.5], [-1.2, 0, -0.5], [-0.5, 0.7, -1.1], [0.5, 0.7, -1.1], [1.2, 0, -0.5], [1.2, 0, 0.5], [0.5, 0.7, 1.1], [-0.5, 0.7, 1.1]];
+  const X = relax(guess, shapePairs(mol, [[7, 2, 2], [3, 6, 2]]));
+  const F = framed(X, sub3(mean3(X, [2, 3, 6, 7]), mean3(X, [0, 1, 4, 5])), sub3(mean3(X, [4, 5]), mean3(X, [0, 1])));
+  return finish(mol, turned(F, 0, 50));
 }
 
+// nbd in 3D: bridgeheads 0 and 3, C=C 1=2 and 4=5 below, the CH2 bridge 6 above; relaxed, then seen from 70° above:
+// the bridge over the middle, one C=C at the top and one at the bottom of the picture.
 function nbd(mol) {
-  // Bridgeheads 0 (left) and 3 (right), C=C 1=2 below and 4=5 above, the bridge 6 above the middle.
-  const h = 0.85, y = Math.sqrt(1 - (h - 0.5) ** 2);
-  const P = [[-h, 0], [-0.5, -y], [0.5, -y], [h, 0], [0.5, y], [-0.5, y], [0, Math.sqrt(1 - h * h)]];
-  return finish(mol, P);
+  const guess = [[-1.1, 0, 0], [-0.5, -0.6, 0.8], [0.5, -0.6, 0.8], [1.1, 0, 0], [0.5, -0.6, -0.8], [-0.5, -0.6, -0.8], [0, 0.8, 0]];
+  const X = relax(guess, shapePairs(mol), 1.4);
+  const F = framed(X, sub3(X[6], mean3(X, [1, 2, 4, 5])), sub3(X[3], X[0]));
+  return finish(mol, turned(F, 0, 70));
 }
 
 // Ferrocene with substituents (dppf): the sandwich, the PPh2 labels radial.
 const dppf = (mol) => sandwich(mol);
 
-// Points into the molecule, centred on the middle of its extent.
+// Points into the molecule (each [x, y] or [x, y, z]), centred on the middle of its extent.
 function finish(mol, P, Z) {
   if (P.length !== mol.atoms.length || P.some((p) => !p)) throw new Error('an atom was not placed');
-  return normaliseKeep(withPoints(mol, P, Z));
+  return normaliseKeep(withPoints(mol, P, Z ?? P.map((p) => p[2] ?? 0)));
 }
-// Centred like normalise, but not scaled (builders already draw in bond lengths; their η bonds are not 1).
+// Centred like normalise, but not scaled (builders already draw in bond lengths; their η bonds are not 1); the depth
+// centred on its middle too.
 function normaliseKeep(m) {
-  const xs = m.atoms.map((a) => a.location[0]), ys = m.atoms.map((a) => a.location[1]);
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  return { ...m, atoms: m.atoms.map((a) => ({ ...a, location: [a.location[0] - cx, a.location[1] - cy, a.location[2]] })) };
+  const mid = (k) => { const v = m.atoms.map((a) => a.location[k]); return (Math.min(...v) + Math.max(...v)) / 2; };
+  const [cx, cy, cz] = [mid(0), mid(1), mid(2)];
+  return { ...m, atoms: m.atoms.map((a) => ({ ...a, location: [a.location[0] - cx, a.location[1] - cy, a.location[2] - cz] })) };
 }
 
 const BUILDERS = {
@@ -503,7 +561,9 @@ const out = library.map((cat) => ({
     let built;
     try { built = (BUILDERS[item.name] ?? ((m) => organic(m)))(chem); } catch (e) { throw new Error(`${item.name}: ${e.message}`); }
     const atoms = item.mol.atoms.map((a, i) => ({ ...a, location: built.atoms[i].location.map(r3) }));
-    return { ...item, mol: { ...item.mol, atoms } };
+    // A builder may take a bond's bold or wedge off (a π ring or metal in real 3D); nothing else of the bonds changes.
+    const bonds = item.mol.bonds.map((b, k) => { const n = built.bonds[k], out = { ...b }; for (const f of ['display', 'stereo']) if (!(f in n)) delete out[f]; return out; });
+    return { ...item, mol: { ...item.mol, atoms, bonds } };
   }),
 }));
 writeFileSync(FILE, JSON.stringify(out));
