@@ -22,6 +22,9 @@
 #                                             into this one; that one stays unchanged
 #   sudo sh install-linux.sh remove [DIR]     Docker: back up and remove the installation in DIR (its database
 #                                             on request; its folder stays), then offer its port to this one
+#   sudo sh install-linux.sh uninstall        list the installations on this computer, remove the chosen ones
+#                                             (each asked again; backups into /var/backups/open-enventory; the
+#                                             database and the program folder only on request)
 #
 # Two ways; a new installation shows what the server has and asks (Enter takes the suggestion):
 #   1  with Docker: open enventory in its own container, nothing else on the server is touched (on Ubuntu Docker
@@ -103,6 +106,7 @@ cancelled() { say "$(t "Abgebrochen, nichts geändert." "Cancelled, nothing chan
 while [ $# -gt 0 ]; do
 	case "$1" in
 		install|update|repair|status|backup) cmd="$1"; cmd_given=1 ;;
+		uninstall) cmd="uninstall"; cmd_given=1 ;;
 		takeover|remove) cmd="$1"; cmd_given=1; if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then other_arg="$2"; shift; fi ;;
 		port) cmd="port"; cmd_given=1; if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then new_port="$2"; shift; fi ;;
 		import) cmd="import"; cmd_given=1; if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then import_file="$2"; shift; fi ;;
@@ -327,7 +331,8 @@ check_docker() {
 	docker_ok=1
 }
 
-compose() { (cd "$dir" && docker compose "$@"); }
+# docker compose in the program folder; never reading the terminal (exec would swallow answers typed ahead)
+compose() { (cd "$dir" && docker compose "$@" </dev/null); }
 
 set_kv() { # set_kv FILE KEY VALUE: KEY=VALUE in FILE, everything else kept
 	if grep -q "^$2=" "$1" 2>/dev/null; then
@@ -650,7 +655,7 @@ other_state() { docker ps -a --filter "label=com.docker.compose.project.working_
 # dump_from FOLDER FILE: all databases (with the user accounts) of the Docker installation in FOLDER into FILE
 # (gzip), straight from its container; root logs in through the socket there
 dump_from() {
-	(cd "$1" && docker compose exec -T open-enventory sh -c 'if command -v mariadb-dump >/dev/null; then d=mariadb-dump; else d=mysqldump; fi; $d -u root --all-databases --single-transaction --routines --events') | gzip > "$2"
+	(cd "$1" && docker compose exec -T open-enventory sh -c 'if command -v mariadb-dump >/dev/null; then d=mariadb-dump; else d=mysqldump; fi; $d -u root --all-databases --single-transaction --routines --events' </dev/null) | gzip > "$2"
 	gunzip -c "$2" | tail -n 1 | grep -q "Dump completed" || { echo "the dump is incomplete: $2"; return 1; }
 }
 # save_other FOLDER WHAT -> the file: a backup of the other installation, kept in this installation's backups/
@@ -658,10 +663,10 @@ save_other() {
 	src=$1
 	if [ "$(other_state "$src")" != running ]; then
 		run_step "$(t "Die Installation in $src wird gestartet (für die Sicherung)" "Starting the installation in $src (for the backup)")" sh -c "cd '$src' && docker compose start"
-		i=0; until (cd "$src" && docker compose exec -T open-enventory sh -c 'mariadb-admin ping -u root >/dev/null 2>&1 || mysqladmin ping -u root >/dev/null 2>&1'); do
-			i=$((i + 1)); [ "$i" -le 30 ] || die "$(t "die Datenbank in $src antwortet nicht" "the database in $src does not answer")"; sleep 2
-		done
 	fi
+	i=0; until (cd "$src" && docker compose exec -T open-enventory sh -c 'mariadb-admin ping -u root >/dev/null 2>&1 || mysqladmin ping -u root >/dev/null 2>&1' </dev/null); do
+		i=$((i + 1)); [ "$i" -le 45 ] || die "$(t "die Datenbank in $src antwortet nicht" "the database in $src does not answer")"; sleep 2
+	done
 	mkdir -p "$dir/backups"
 	saved="$dir/backups/$2-$(basename "$src")-$(date +%Y-%m-%d_%H%M%S).sql.gz"
 	run_step "$(t "Sicherung der Datenbanken in $src" "Backing up the databases in $src")" dump_from "$src" "$saved"
@@ -726,6 +731,110 @@ docker_remove() {
 			docker_port
 		fi
 	fi
+}
+
+# ---------------------------------------------------------------- uninstall: one or more installations on this server
+UNINSTALL_BACKUPS=/var/backups/open-enventory # outside the program folders, so a backup outlives removing them
+# all installations, one per line: way|folder
+all_installs() {
+	if [ "$docker_ok" = 1 ]; then
+		docker ps -a --filter "label=com.docker.compose.service=open-enventory" --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null |
+			grep . | sort -u | sed 's/^/docker|/'
+	fi
+	if [ -r "$CONF" ]; then printf 'native|%s\n' "$(sed -n 's/^OE_DIR=//p' "$CONF" | tail -n 1)"; fi
+}
+# a backup of the Docker installation in FOLDER into UNINSTALL_BACKUPS (started for it if needed); prints the file
+backup_docker_for_uninstall() {
+	mkdir -p "$UNINSTALL_BACKUPS"; chmod 700 "$UNINSTALL_BACKUPS"
+	f="$UNINSTALL_BACKUPS/uninstall-$(basename "$1")-$(date +%Y-%m-%d_%H%M%S).sql.gz"
+	if [ "$(other_state "$1")" != running ]; then (cd "$1" && docker compose start) >> "$log" 2>&1 || return 1; fi
+	# its database must answer (a container just started may still be getting it ready)
+	i=0; until (cd "$1" && docker compose exec -T open-enventory sh -c 'mariadb-admin ping -u root >/dev/null 2>&1 || mysqladmin ping -u root >/dev/null 2>&1' </dev/null); do
+		i=$((i + 1)); [ "$i" -le 45 ] || return 1; sleep 2
+	done
+	dump_from "$1" "$f" >> "$log" 2>&1 || { rm -f "$f"; return 1; }
+	printf '%s' "$f"
+}
+# a folder that may be deleted: an open enventory program folder, not / or a home folder itself
+deletable_folder() {
+	case "$1" in ""|/|/home|/root|/opt|/srv|/usr|/var|/etc|/tmp) return 1 ;; esac
+	[ "$1" != "$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)" ] || return 1
+	[ -f "$1/compose.yaml" ] && { [ -f "$1/install-linux.sh" ] || [ -d "$1/docker" ]; }
+}
+uninstall_one() { # uninstall_one WAY FOLDER
+	w=$1; f=$2
+	say ""
+	if [ "$w" = docker ]; then
+		say "$(t "Entfernen: open enventory mit Docker in" "Removing: open enventory with Docker in") $f ($(describe_docker "$f"))"
+	else
+		say "$(t "Entfernen: open enventory direkt auf dem Server, Ordner" "Removing: open enventory directly on the server, folder") $f"
+	fi
+	if ! ask_yes "$(t "Wirklich entfernen?" "Really remove it?")" n; then say "$(t "Übersprungen." "Skipped.")"; return 0; fi
+	# a backup first
+	printf '%s ' "$(t "Sicherung der Datenbanken" "Backing up the databases")"
+	if [ "$w" = docker ]; then saved=$(backup_docker_for_uninstall "$f") || saved=""
+	else
+		mkdir -p "$UNINSTALL_BACKUPS"; chmod 700 "$UNINSTALL_BACKUPS"
+		saved=$(cd "$f" && sh tools/backup.sh "$UNINSTALL_BACKUPS" 2>>"$log" | tail -n 1 | sed 's/ (.*//') || saved=""
+	fi
+	if [ -n "$saved" ] && [ -f "$saved" ]; then
+		say "$(t "fertig" "done"): $saved"
+	else
+		say "$(t "nicht möglich" "not possible")"
+		ask_yes "$(t "Ohne Sicherung weiter entfernen?" "Remove it without a backup?")" n || { say "$(t "Übersprungen." "Skipped.")"; return 0; }
+	fi
+	if [ "$w" = docker ]; then
+		if ask_yes "$(t "Auch ihre Datenbank (Docker-Volume) löschen?" "Delete its database (Docker volume) too?")" n; then
+			run_step "$(t "Container, Image und Datenbank werden entfernt" "Removing container, image and database")" sh -c "cd '$f' && docker compose down -v --rmi local --remove-orphans"
+		else
+			run_step "$(t "Container und Image werden entfernt (die Datenbank bleibt im Docker-Volume)" "Removing container and image (the database stays in the Docker volume)")" sh -c "cd '$f' && docker compose down --rmi local --remove-orphans"
+		fi
+	else
+		# directly on the server: open enventory's part of Apache, the first-use service, the configuration; Apache,
+		# PHP and MariaDB stay (other sites may use them), and so do the databases in MariaDB
+		a2disconf -q open-enventory >/dev/null 2>&1 || true; rm -f "$APACHE_CONF"
+		if [ -f "$APACHE_SITE" ]; then a2dissite -q open-enventory >/dev/null 2>&1 || true; rm -f "$APACHE_SITE"; a2ensite -q 000-default >/dev/null 2>&1 || true; fi
+		svc reload apache2 >> "$log" 2>&1 || true
+		if [ -d /run/systemd/system ]; then systemctl disable --now open-enventory-setup.service >> "$log" 2>&1 || true; rm -f /etc/systemd/system/open-enventory-setup.service; systemctl daemon-reload || true; fi
+		rm -f "$CONF"
+		say "$(t "Apache, PHP und MariaDB bleiben installiert, die Datenbanken von open enventory in MariaDB auch (löschen: sudo mariadb, dann DROP DATABASE storage;)." "Apache, PHP and MariaDB stay installed, and so do open enventory's databases in MariaDB (to delete them: sudo mariadb, then DROP DATABASE storage;).")"
+	fi
+	if grep -qs "$f" /etc/cron.d/open-enventory; then rm -f /etc/cron.d/open-enventory; fi
+	if deletable_folder "$f"; then
+		if ask_yes "$(t "Auch den Programmordner $f löschen?" "Delete the program folder $f too?")" n; then
+			rm -rf "$f" && say "$(t "Gelöscht:" "Deleted:") $f"
+		else
+			say "$(t "Der Programmordner bleibt:" "The program folder stays:") $f"
+		fi
+	fi
+	say "$(t "Entfernt." "Removed.")"
+}
+do_uninstall() {
+	need_root
+	mkdir -p "$UNINSTALL_BACKUPS"; chmod 700 "$UNINSTALL_BACKUPS"
+	log="$UNINSTALL_BACKUPS/uninstall.log" # the program folders may go
+	list=$(all_installs)
+	if [ -z "$list" ]; then say "$(t "Keine Installation von open enventory gefunden." "No installation of open enventory found.")"; exit 0; fi
+	say ""
+	say "$(t "Installationen von open enventory auf diesem Rechner:" "Installations of open enventory on this computer:")"
+	n=0
+	while IFS='|' read -r w f; do
+		n=$((n + 1))
+		if [ "$w" = docker ]; then say "  $n  $f ($(t "mit Docker" "with Docker"), $(describe_docker "$f"))"; else say "  $n  $f ($(t "direkt auf dem Server" "directly on the server"))"; fi
+	done <<LIST
+$list
+LIST
+	interactive || die "$(t "Deinstallieren nur mit Rückfragen (im Terminal)" "uninstalling only with questions (in a terminal)")"
+	sel=$(ask_value "$(t "Welche entfernen? Nummern, z. B. 1 oder 1 2 (Enter: keine)" "Which ones to remove? Numbers, e.g. 1 or 1 2 (Enter: none)")" "")
+	[ -n "$sel" ] || cancelled
+	for k in $(printf '%s' "$sel" | tr ',;' '  '); do
+		case "$k" in *[!0-9]*|"") say "$(t "Unbekannte Nummer:" "Unknown number:") $k"; continue ;; esac
+		line=$(printf '%s\n' "$list" | sed -n "${k}p")
+		[ -n "$line" ] || { say "$(t "Unbekannte Nummer:" "Unknown number:") $k"; continue; }
+		uninstall_one "${line%%|*}" "${line#*|}"
+	done
+	say ""
+	say "$(t "Fertig. Sicherungen (falls gemacht) in" "Done. Backups (if made) in") $UNINSTALL_BACKUPS"
 }
 
 # ================================================================ way 2: directly on the server
@@ -1097,7 +1206,7 @@ get_program() {
 	cat "$log" >> "$dir/install.log" 2>/dev/null || true
 	use_dir "$dir"
 }
-if [ "$bootstrap" = 1 ]; then get_program; fi
+if [ "$bootstrap" = 1 ] && [ "$cmd" != uninstall ]; then get_program; fi # uninstalling fetches nothing
 
 # ================================================================ what is installed, and where
 native_dir=""
@@ -1164,6 +1273,8 @@ say_unfinished() {
 }
 continue_here() { resume_from=$resume_step; way=$unfinished_way; cmd=install; }
 
+if [ "$cmd" = uninstall ]; then do_uninstall; exit 0; fi
+
 # ---------------------------------------------------------------- an installation is there: what to do
 if [ -n "$target" ]; then
 	elsewhere=0; [ "$target" = "$dir" ] || elsewhere=1
@@ -1218,6 +1329,8 @@ if [ -n "$target" ]; then
 			say "  7  $(t "ihre Daten hierher übernehmen (sie bleibt dabei unverändert; diese hier wird vorher gesichert)" "take its data into this one (it stays unchanged; this one is backed up first)")"
 			say "  8  $(t "sie entfernen (vorher Sicherung; ihre Datenbank auf Wunsch behalten; danach ihren Port hier übernehmen)" "remove it (a backup first; its database kept on request; then take its port for this one)")"
 		fi
+		say "$(t "Oder:" "Or:")"
+		say "  9  $(t "deinstallieren: eine oder mehrere Installationen auf diesem Rechner entfernen (Auswahl folgt)" "uninstall: remove one or more installations on this computer (chosen next)")"
 		say "  0  $(t "Abbrechen" "Cancel")"
 		choice=$(ask_value "$(t "Auswahl" "Choice")" 1)
 		case "$choice" in
@@ -1232,6 +1345,7 @@ if [ -n "$target" ]; then
 				else [ "$target_way" = docker ] || cancelled; way=docker; cmd=install; fi ;;
 			7) [ "$elsewhere" = 0 ] && [ -n "$others" ] || cancelled; cmd=takeover ;;
 			8) [ "$elsewhere" = 0 ] && [ -n "$others" ] || cancelled; cmd=remove ;;
+			9) do_uninstall; exit 0 ;;
 			*) cancelled ;;
 		esac
 	fi

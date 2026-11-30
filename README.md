@@ -68,6 +68,7 @@ Findet der Installer schon eine Installation – hier oder in einem anderen Ordn
 | `sudo sh install-linux.sh port [PORT]` | Docker: auf einem anderen Port lauschen |
 | `sudo sh install-linux.sh takeover [ORDNER]` | Docker: die Daten der Installation in einem anderen Ordner hierher übernehmen (dort direkt aus dem Container gesichert, hier vorher gesichert, dann eingespielt); die andere bleibt unverändert. Im Menü: 7 |
 | `sudo sh install-linux.sh remove [ORDNER]` | Docker: die Installation in einem anderen Ordner entfernen (nach Rückfrage; vorher gesichert nach `backups/`; ihre Datenbank auf Wunsch behalten, ihr Ordner bleibt liegen) und danach ihren Port hier übernehmen. Im Menü: 8 |
+| `sudo sh install-linux.sh uninstall` | zeigt alle Installationen auf dem Rechner (mit Docker und direkt) nummeriert; man wählt eine oder mehrere (z. B. `1 2`); für jede fragt er nach, sichert ihre Datenbanken nach `/var/backups/open-enventory/`, entfernt Container und Image und löscht ihre Datenbank und ihren Programmordner nur auf Nachfrage. Im Menü: 9 |
 | `sudo sh install-linux.sh update` | Sicherung, neue Version immer von GitHub holen (`rudolphi/open_enventory`, Branch `rub`), gleich woher der Ordner einmal geklont wurde; hat er eine andere Versionsgeschichte, wird er nach Rückfrage auf den Stand von GitHub gesetzt; dann neu einrichten |
 | `sudo sh install-linux.sh status` | läuft open enventory? |
 | `sudo sh install-linux.sh backup` | alle Datenbanken samt Benutzerkonten nach `backups/open-enventory-<Datum>.sql.gz` |
