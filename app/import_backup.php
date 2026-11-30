@@ -27,7 +27,7 @@ Settings > "Datensicherung einspielen" (root only): take over the database of an
 2. overview: databases in the file, version, users with password, existing databases of the same name
 3. import with live progress and repair (lib_import_backup.php); a database that is replaced is dumped first
    and offered for download
-Large files: install-linux.sh import FILE (Linux) or the Start menu entry "open enventory Daten übernehmen" (Windows).
+Large files: install-linux.sh import FILE (Linux).
 */
 require_once "lib_global_funcs.php";
 require_once "lib_global_settings.php";
@@ -196,8 +196,8 @@ if ($step=="upload") {
 	if (!$up || $up["error"]!==UPLOAD_ERR_OK) {
 		$err=$up["error"]??UPLOAD_ERR_NO_FILE;
 		echo "<p class=\"ib-warn\">".(in_array($err,array(UPLOAD_ERR_INI_SIZE,UPLOAD_ERR_FORM_SIZE))
-			?ib_t("Die Datei ist zu groß zum Hochladen (höchstens ".ini_get("upload_max_filesize")."). Große Dateien: auf dem Server <code>sudo sh install-linux.sh import DATEI</code>, unter Windows das Startmenü \"open enventory Daten übernehmen\".",
-				"The file is too large to upload (at most ".ini_get("upload_max_filesize")."). Large files: on the server <code>sudo sh install-linux.sh import FILE</code>, on Windows the Start menu entry \"open enventory Daten übernehmen\".")
+			?ib_t("Die Datei ist zu groß zum Hochladen (höchstens ".ini_get("upload_max_filesize")."). Große Dateien: auf dem Server <code>sudo sh install-linux.sh import DATEI</code>.",
+				"The file is too large to upload (at most ".ini_get("upload_max_filesize")."). Large files: on the server <code>sudo sh install-linux.sh import FILE</code>.")
 			:ib_t("Keine Datei hochgeladen.","No file uploaded."))."</p><p><a href=\"".ib_h($self)."\">".ib_t("Zurück","Back")."</a></p>";
 	}
 	else {
@@ -256,8 +256,8 @@ echo "<p>".ib_t("Übernimmt die Datenbank einer alten open-enventory-Installatio
 <ol>
 <li>".ib_t("Auf dem alten System exportieren: Linux <code>sh oe-export.sh</code>, Windows/XAMPP <code>oe-export.cmd</code> (beide im Programmordner unter <code>tools/migrate</code>). Die Datei enthält die Datenbanken und die Passwörter der Benutzer. Ein mysqldump oder ein phpMyAdmin-Export geht auch; ohne die Systemdatenbank <code>mysql</code> bekommen die Benutzer dann neue Passwörter.",
 	"Export on the old system: Linux <code>sh oe-export.sh</code>, Windows/XAMPP <code>oe-export.cmd</code> (both in the program folder under <code>tools/migrate</code>). The file holds the databases and the users' passwords. A mysqldump or phpMyAdmin export works as well; without the system database <code>mysql</code> the users get new passwords.")."</li>
-<li>".ib_t("Hier hochladen (höchstens ".ini_get("upload_max_filesize")."; größere Dateien: auf dem Server <code>install-linux.sh import DATEI</code> bzw. Startmenü \"open enventory Daten übernehmen\").",
-	"Upload it here (at most ".ini_get("upload_max_filesize")."; larger files: on the server <code>install-linux.sh import FILE</code> or the Start menu entry \"open enventory Daten übernehmen\").")."</li>
+<li>".ib_t("Hier hochladen (höchstens ".ini_get("upload_max_filesize")."; größere Dateien: auf dem Server <code>install-linux.sh import DATEI</code>).",
+	"Upload it here (at most ".ini_get("upload_max_filesize")."; larger files: on the server <code>install-linux.sh import FILE</code>).")."</li>
 </ol>
 <form method=\"post\" enctype=\"multipart/form-data\" action=\"".ib_h($self)."\"><input type=\"hidden\" name=\"step\" value=\"upload\">
 <p><input type=\"file\" name=\"backup\" accept=\".sql,.gz,.sql.gz\"> <input type=\"submit\" value=\"".ib_t("Hochladen und prüfen","Upload and check")."\"></p></form>
