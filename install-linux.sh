@@ -1008,6 +1008,8 @@ describe_docker() { # describe_docker FOLDER -> where it listens and whether it 
 	state=${info##*|}
 	printf '%s' "${at:+http://$at, }$(if [ "$state" = running ]; then t "läuft" "running"; else t "läuft nicht" "not running"; fi)"
 }
+# the date of the program in FOLDER (its last commit), empty without Git
+version_of() { git -c safe.directory="$1" -C "$1" log -1 --format=%cd --date=short 2>/dev/null || true; }
 way_name() { if [ "$1" = native ]; then t "direkt auf dem Server" "directly on the server"; else t "mit Docker" "with Docker"; fi; }
 
 # the installation to look after: a finished one here first, else one found in another folder
@@ -1053,22 +1055,23 @@ if [ -n "$target" ]; then
 	fi
 	if [ -n "$target" ] && [ "$cmd_given" = 0 ] && interactive; then
 		say ""
-		say "$(t "Was soll mit der Installation in $target geschehen?" "What should happen to the installation in $target?")"
-		say "  1  $(t "Aktualisieren: Sicherung, neue Version holen, neu einrichten (Daten und Einstellungen bleiben)" "Update: backup, get the new version, set up again (data and settings stay)")"
-		say "  2  $(t "Reparieren: mit der vorhandenen Version neu einrichten und starten" "Repair: set up and start again with the version that is there")"
+		v_there=$(version_of "$target"); v_new=$(version_of "$dir")
+		say "$(t "Mit der Installation in $target" "With the installation in $target")${v_there:+ ($(t "Programmstand" "program of") $v_there)}:"
+		say "  1  $(t "auf die neue Version bringen: zuerst ihre Datenbank sichern (nach $target/backups), dann die neue Version dorthin holen und neu bauen; Daten und Einstellungen bleiben" "bring it to the new version: first back up its database (into $target/backups), then get the new version there and build again; data and settings stay")"
+		say "  2  $(t "reparieren: ihre vorhandene Version unverändert neu bauen und starten (nichts Neues, wenn sie nicht mehr richtig läuft)" "repair: build and start the version it has again, unchanged (nothing new; for when it does not run properly)")"
 		if [ "$target_way" = docker ]; then
-			say "  3  $(t "Port ändern" "Change the port") ($(cd "$target" && sed -n 's/^OE_PORT=//p' .env 2>/dev/null | tail -n 1 | grep . || echo "127.0.0.1:$DEFAULT_PORT"))"
-			say "  4  $(t "Zugriff ändern (nur dieser Server / lokales Netz)" "Change the access (only this server / local network)")"
+			say "  3  $(t "ihren Port ändern" "change its port") ($(cd "$target" && sed -n 's/^OE_PORT=//p' .env 2>/dev/null | tail -n 1 | grep . || echo "127.0.0.1:$DEFAULT_PORT"))"
+			say "  4  $(t "ihren Zugriff ändern (nur dieser Server / lokales Netz)" "change its access (only this server / local network)")"
 		else
-			say "  3  $(t "Einstellungen ändern (Pfad, Zugriff, Vorschaubilder, Sicherung)" "Change the settings (path, access, previews, backups)")"
+			say "  3  $(t "ihre Einstellungen ändern (Pfad, Zugriff, Vorschaubilder, Sicherung)" "change its settings (path, access, previews, backups)")"
 		fi
-		say "  5  $(t "Status anzeigen" "Show the status")"
+		say "  5  $(t "ihren Status anzeigen" "show its status")"
 		if [ "$elsewhere" = 1 ] && [ -n "$resume_step" ]; then
-			say "$(t "Oder hier in $dir:" "Or here in $dir:")"
-			say "  6  $(t "die abgebrochene Installation fortsetzen, parallel zur anderen (eigener Port)" "continue the installation that stopped, next to the other one (a port of its own)")"
+			say "$(t "Oder hier in $dir" "Or here in $dir")${v_new:+ ($(t "Programmstand" "program of") $v_new)}:"
+			say "  6  $(t "die abgebrochene Installation dieser Version fortsetzen, neben der anderen (eigener Port); die andere bleibt unberührt" "continue the installation of this version that stopped, next to the other one (a port of its own); the other one stays untouched")"
 		elif [ "$elsewhere" = 1 ] && [ "$target_way" = docker ]; then
-			say "$(t "Oder hier in $dir:" "Or here in $dir:")"
-			say "  6  $(t "zusätzlich neu installieren, parallel zur anderen (eigener Port)" "install anew, next to the other one (a port of its own)")"
+			say "$(t "Oder hier in $dir" "Or here in $dir")${v_new:+ ($(t "Programmstand" "program of") $v_new)}:"
+			say "  6  $(t "diese Version zusätzlich installieren, neben der anderen (eigener Port); die andere bleibt unberührt" "install this version as well, next to the other one (a port of its own); the other one stays untouched")"
 		fi
 		say "  0  $(t "Abbrechen" "Cancel")"
 		choice=$(ask_value "$(t "Auswahl" "Choice")" 1)
