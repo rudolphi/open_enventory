@@ -1362,10 +1362,12 @@ elif [ -n "$resume_step" ] && [ "$cmd" = install ]; then
 	if [ "$cmd_given" = 0 ] && interactive; then
 		say "  1  $(t "Fortsetzen: dort weitermachen, wo sie abgebrochen ist (mit den Antworten von vorhin)" "Continue where it stopped (with the answers given before)")"
 		say "  2  $(t "Neu beginnen: alle Fragen noch einmal" "Start again: all questions once more")"
+		say "  9  $(t "deinstallieren: eine oder mehrere Installationen auf diesem Rechner entfernen (Auswahl folgt)" "uninstall: remove one or more installations on this computer (chosen next)")"
 		say "  0  $(t "Abbrechen" "Cancel")"
 		case "$(ask_value "$(t "Auswahl" "Choice")" 1)" in
 			1) continue_here ;;
 			2) way=$unfinished_way ;;
+			9) do_uninstall; exit 0 ;;
 			*) cancelled ;;
 		esac
 	else
