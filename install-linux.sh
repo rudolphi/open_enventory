@@ -62,6 +62,7 @@ STATE_FILE=.install-state # how far the installation got: way, step (build, star
 
 self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 resume_from="" # continuing an installation that stopped: the step it stopped at
+code_updated=0 # the program folder got a new version in this run: the image is built again in any case
 cmd="install"
 cmd_given=0
 way=""
@@ -221,7 +222,7 @@ update_code() {
 	run_step "$(t "Neue Version wird von GitHub geholt" "Getting the new version from GitHub")" g fetch "$REPO_HTTPS" "$branch"
 	if g merge-base --is-ancestor HEAD FETCH_HEAD 2>/dev/null; then
 		run_step "$(t "Neue Version wird übernommen" "Taking the new version")" g checkout -B "$branch" FETCH_HEAD
-		move_local_app_files
+		move_local_app_files; code_updated=1
 		return 0
 	fi
 	# the folder has another history than GitHub's rub (cloned from the GitLab copy, or rub was renewed): it is set to
@@ -234,7 +235,7 @@ update_code() {
 	say "$(t "Datenbank, Einstellungen (.env) und Sicherungen bleiben." "database, settings (.env) and backups stay.")"
 	ask_yes "$(t "Weiter?" "Continue?")" y || cancelled
 	run_step "$(t "Neue Version wird übernommen" "Taking the new version")" g checkout -f -B "$branch" FETCH_HEAD
-	move_local_app_files
+	move_local_app_files; code_updated=1
 }
 # The program moved into app/ (earlier it was the folder itself): files of the application that were kept only here,
 # not in Git (lib_customization.php, say), move along into app/.
@@ -371,7 +372,7 @@ ensure_port_free() {
 
 # build (unless the image is there and only the start is left: from=start), start, wait; each step noted
 build_and_start() {
-	if [ "${1:-build}" = build ] || ! docker image inspect "$(basename "$dir" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-')-open-enventory" >/dev/null 2>&1; then
+	if [ "${1:-build}" = build ] || [ "$code_updated" = 1 ] || ! docker image inspect "$(basename "$dir" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-')-open-enventory" >/dev/null 2>&1; then
 		state_set step build
 		run_step "$(t "open enventory wird gebaut (beim ersten Mal einige Minuten)" "Building open enventory (a few minutes the first time)")" compose build --pull --no-cache
 	fi
