@@ -24,7 +24,7 @@ along with open enventory.  If not, see <http://www.gnu.org/licenses/>.
 function getDefaultGlobalSettings() {
 	global $default_g_settings;
 	$retval=array(
-		"organisation_name" => "TU Kaiserslautern",
+		"organisation_name" => "", // the institution, shown in page titles; set under Settings (global)
 		"no_win_open_on_start" => true,
 		"border_w_mm" => 30,
 		"border_h_mm" => 60,
