@@ -104,6 +104,7 @@ if ($_SERVER["REQUEST_METHOD"]=="POST") {
 	}
 }
 
+header("Cache-Control: no-store"); // the page after setting the password carries it for the login
 echo "<!DOCTYPE html><html lang=\"".($de?"de":"en")."\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
 <title>open enventory - ".su_h(su_t("Einrichtung","Setup"))."</title>
 <style>
@@ -121,16 +122,24 @@ code { font-size:13px; }
 </style></head><body><main><div class=\"card\">";
 
 if ($done) {
+	// "Next" logs in as root right away (database storage): nobody has to know or type the name root
 	echo "<h1>".su_t("Passwort festgelegt","Password set")."</h1>
-<p>".su_t("Melden Sie sich jetzt mit Datenbank <b>storage</b>, Benutzer <b>root</b> und Ihrem neuen Passwort an. Bei der ersten Anmeldung wird die Datenbank angelegt; danach geht es zum Datenmanagement, wo Sie Daten einer alten Installation übernehmen oder Beispieldaten anlegen können.",
-	"Now log in with database <b>storage</b>, user <b>root</b> and your new password. The first login creates the database; then data management opens, where you can take over data from an old installation or create sample data.")."</p>
-<p>".su_t("Das Passwort ist nirgends gespeichert. Bitte gut aufbewahren: ohne root-Passwort lassen sich keine Benutzer anlegen.",
-	"The password is not stored anywhere. Please keep it safe: without the root password no users can be created.")."</p>
-<a class=\"button\" href=\"index.php\">".su_t("Zur Anmeldung","To the login")."</a>";
+<p>".su_t("Der Verwalter von open enventory heißt <b>root</b>; dieser Name ist fest. Mit <b>Weiter</b> werden Sie als root angemeldet. open enventory legt dabei die Datenbank an und zeigt dann die nächsten Schritte: Ihr eigenes Benutzerkonto anlegen oder die Daten einer alten Installation übernehmen.",
+	"The administrator of open enventory is called <b>root</b>; this name is fixed. <b>Next</b> logs you in as root. open enventory then creates the database and shows the next steps: create your own user account, or take over the data of an old installation.")."</p>
+<p>".su_t("Das root-Passwort ist nirgends gespeichert. Bitte gut aufbewahren: ohne root lassen sich keine Benutzer anlegen. Später meldet man sich als root mit dem Benutzernamen <b>root</b> und diesem Passwort an.",
+	"The root password is not stored anywhere. Please keep it safe: without root no users can be created. Later, root logs in with the user name <b>root</b> and this password.")."</p>
+<form method=\"post\" action=\"index.php\">
+<input type=\"hidden\" name=\"desired_action\" value=\"login\">
+<input type=\"hidden\" name=\"loginTarget\" value=\"inventory\">
+<input type=\"hidden\" name=\"db_name\" value=\"storage\">
+<input type=\"hidden\" name=\"user\" value=\"root\">
+<input type=\"hidden\" name=\"password\" value=\"".su_h($pw)."\">
+<button type=\"submit\" autofocus>".su_t("Weiter","Next")."</button></form>";
 }
 else {
 	echo "<h1>".su_t("open enventory einrichten","Set up open enventory")."</h1>
-<p>".su_t("Legen Sie das Passwort für den Administrator (root) fest. Es wird nirgends gespeichert.","Choose the password of the administrator (root). It is not stored anywhere.")."</p>".
+<p>".su_t("open enventory hat einen Verwalter mit dem festen Namen <b>root</b>: er legt Benutzer an, übernimmt Daten und ändert Einstellungen. Legen Sie hier sein Passwort fest; es wird nirgends gespeichert. Gleich danach legen Sie Ihr eigenes Benutzerkonto für die tägliche Arbeit an.",
+	"open enventory has an administrator with the fixed name <b>root</b>: it creates users, takes over data and changes settings. Choose its password here; it is not stored anywhere. Right after that you create your own user account for everyday work.")."</p>".
 ($message!==""?"<p class=\"msg\">".su_h($message)."</p>":"").
 "<form method=\"post\" action=\"setup.php\" autocomplete=\"off\">".
 ($needCode?"<label for=\"code\">".su_t("Einrichtungscode","Setup code")."</label><input id=\"code\" name=\"code\" required autocomplete=\"off\" spellcheck=\"false\">

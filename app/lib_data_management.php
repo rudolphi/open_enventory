@@ -461,4 +461,45 @@ function oeDmRemove($dbObj,$table,$ids) {
 	}
 	throw new Exception("not supported: ".$table);
 }
+
+// ---------------------------------------------------------------- the first user account besides root
+// Everyday work happens under an account of one's own, not as root (root administers: users, data, settings).
+// Created like under Settings > Users (performEdit): rights of the level "admin" in this database, a private
+// project, and with a code a lab journal of its own. Returns array(SUCCESS|FAILURE, message).
+function oeDmUsers($dbObj) { // accounts of people besides root (not the links between databases)
+	$rows=array();
+	if ($res=mysqli_query($dbObj,"SELECT person_id, username, CONCAT(IFNULL(first_name,''),' ',IFNULL(last_name,'')) FROM person WHERE username<>'root' AND username<>'' AND (permissions & "._remote_read.")=0 ORDER BY last_name, first_name")) {
+		while ($row=mysqli_fetch_row($res)) { $rows[]=$row; }
+	}
+	return $rows;
+}
+function oeDmCreateAccount($dbObj,$first,$last,$username,$pw,$pw2,$ljCode) {
+	global $permissions_list_value;
+	$first=trim($first); $last=trim($last); $username=trim($username); $ljCode=strtoupper(trim($ljCode));
+	if ($last==="" || $username==="") {
+		return array(FAILURE,"");
+	}
+	$keep=$_REQUEST;
+	$_REQUEST["desired_action"]="add";
+	$_REQUEST["person_id"]="";
+	$_REQUEST["permissions_general"]=array($permissions_list_value["admin"]);
+	$_REQUEST["permissions_chemical"]=array();
+	$_REQUEST["permissions_lab_journal"]=array();
+	$_REQUEST["permissions_order"]=array();
+	$_REQUEST["first_name"]=$first;
+	$_REQUEST["last_name"]=$last;
+	$_REQUEST["username"]=$username;
+	$_REQUEST["new_password"]=$pw;
+	$_REQUEST["new_password_repeat"]=$pw2;
+	$_REQUEST["sigle"]=$ljCode;
+	unset($_REQUEST["person_disabled"]); // active: NULL (as the form under Settings > Users leaves it)
+	if ($ljCode!=="") {
+		$_REQUEST["new_lab_journal"]=1;
+		$_REQUEST["lab_journal_code"]=$ljCode;
+	}
+	$result=performEdit("person",-1,$dbObj);
+	mysqli_query($dbObj,"FLUSH PRIVILEGES");
+	$_REQUEST=$keep;
+	return array($result[0]??FAILURE,$result[1]??"");
+}
 ?>

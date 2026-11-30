@@ -106,6 +106,32 @@ function dm_target($dbObj) {
 }
 
 switch ($action) {
+// ---------------------------------------------------------------- the own user account (besides root)
+case "own_account":
+	$acc=array("first" => trim($_POST["first_name"]??""), "last" => trim($_POST["last_name"]??""), "user" => trim($_POST["username"]??""), "code" => trim($_POST["lj_code"]??""));
+	if ($acc["last"]==="" || $acc["user"]==="") {
+		$result=array(FAILURE,$t("Bitte Nachnamen und Benutzernamen angeben.","Please give the last name and the user name."));
+	}
+	else {
+		$result=oeDmCreateAccount($db,$acc["first"],$acc["last"],$acc["user"],$_POST["new_password"]??"",$_POST["new_password_repeat"]??"",$acc["code"]);
+	}
+	if ($result[0]==SUCCESS) {
+		echo "<div class=\"dm-card\"><h3 class=\"dm-ok\">".$t("Ihr Benutzerkonto ist angelegt","Your user account is ready")."</h3><p>".
+			$t("Benutzername <b>".dm_h($acc["user"])."</b>".($acc["code"]!==""?", Laborjournal <b>".dm_h(strtoupper($acc["code"]))."</b>":"").". Melden Sie sich für die tägliche Arbeit damit an; root brauchen Sie nur noch für die Verwaltung (Benutzer, Daten, Einstellungen).",
+				"User name <b>".dm_h($acc["user"])."</b>".($acc["code"]!==""?", lab journal <b>".dm_h(strtoupper($acc["code"]))."</b>":"").". Log in with it for everyday work; root is only needed for administration (users, data, settings).")."</p>
+<form method=\"post\" action=\"index.php\">
+<input type=\"hidden\" name=\"desired_action\" value=\"login\"><input type=\"hidden\" name=\"loginTarget\" value=\"inventory\">
+<input type=\"hidden\" name=\"db_name\" value=\"".dm_h($db_name)."\"><input type=\"hidden\" name=\"user\" value=\"".dm_h($acc["user"])."\">
+<input type=\"hidden\" name=\"password\" value=\"".dm_h($_POST["new_password"]??"")."\">
+<button type=\"submit\">".$t("Jetzt als ".dm_h($acc["user"])." anmelden","Log in as ".dm_h($acc["user"])." now")."</button></form>
+<p><small>".$t("Oder als root hier weitermachen, z. B. Daten übernehmen oder weitere Benutzer anlegen (Einstellungen → Benutzer).","Or carry on here as root, e.g. take over data or create more users (Settings → Users).")."</small></p></div>";
+		echo $back."</div></body></html>";
+		completeDoc();
+		exit();
+	}
+	$accountError=$result[1]!==""?$result[1]:$t("Das Konto ließ sich nicht anlegen.","The account could not be created.");
+break;
+
 // ---------------------------------------------------------------- sample database
 case "demo_create":
 	session_write_close();
@@ -216,6 +242,29 @@ if ($res=mysqli_query($db,"SELECT person_id, CONCAT(IFNULL(last_name,''),', ',IF
 $opts=function ($rows) { $o=""; foreach ($rows as $r) { $o.="<option value=\"".intval($r[0])."\">".dm_h($r[1])."</option>"; } return $o; };
 $dbOpts=""; foreach ($databases as $d) { $dbOpts.="<option".($d==$db_name?" selected":"").">".dm_h($d)."</option>"; }
 
+// no account besides root yet: the own account first (root administers, the everyday work happens under a name)
+$users=oeDmUsers($db);
+if (!count($users) || isset($accountError)) {
+	$v=function ($k) { return dm_h($_POST[$k]??""); };
+	echo "<div class=\"dm-card\" id=\"dm-account\" style=\"margin-bottom:14px;border-width:2px\"><h3>".$t("Ihr Benutzerkonto anlegen","Create your user account")."</h3><p>".
+		$t("Sie sind als <b>root</b> angemeldet, dem Verwalter. Für die tägliche Arbeit (Chemikalien, Laborjournal) legen Sie sich hier ein eigenes Konto an – auch wenn Sie open enventory allein nutzen. Kommen Ihre Daten aus einer alten Installation, übernehmen Sie sie zuerst unten unter Import: die Benutzer von dort kommen mit, dann ist dieser Schritt nicht nötig.",
+			"You are logged in as <b>root</b>, the administrator. For everyday work (chemicals, lab journal) create an account of your own here – also when you use open enventory on your own. If your data come from an old installation, take them over first below under Import: its users come along, then this step is not needed.")."</p>".
+		(isset($accountError)?"<p class=\"dm-warn\">".dm_h(strip_tags($accountError))."</p>":"").
+		"<form method=\"post\" action=\"data_management.php?".dm_h(getSelfRef(array("~script~","desired_action")))."\">
+<input type=\"hidden\" name=\"desired_action\" value=\"own_account\">
+<table>
+<tr><td>".$t("Vorname","First name")."</td><td><input name=\"first_name\" value=\"".$v("first_name")."\" size=\"24\" autocomplete=\"given-name\"></td></tr>
+<tr><td>".$t("Nachname","Last name")."</td><td><input name=\"last_name\" value=\"".$v("last_name")."\" size=\"24\" required autocomplete=\"family-name\"></td></tr>
+<tr><td>".$t("Benutzername","User name")."</td><td><input name=\"username\" value=\"".$v("username")."\" size=\"16\" maxlength=\"16\" required autocomplete=\"off\" pattern=\"[A-Za-z0-9_.\-]+\"> <small>".$t("zum Anmelden, z. B. <i>mmuster</i>","for logging in, e.g. <i>jdoe</i>")."</small></td></tr>
+<tr><td>".$t("Passwort","Password")."</td><td><input type=\"password\" name=\"new_password\" size=\"16\" required autocomplete=\"new-password\"></td></tr>
+<tr><td>".$t("Passwort wiederholen","Repeat the password")."</td><td><input type=\"password\" name=\"new_password_repeat\" size=\"16\" required autocomplete=\"new-password\"></td></tr>
+<tr><td>".$t("Kürzel für Ihr Laborjournal","Code of your lab journal")."</td><td><input name=\"lj_code\" value=\"".$v("lj_code")."\" size=\"6\" maxlength=\"8\" autocomplete=\"off\"> <small>".$t("z. B. Ihre Initialen; leer lassen, wenn Sie kein Laborjournal brauchen","e.g. your initials; leave empty if you need no lab journal")."</small></td></tr>
+</table>
+<input type=\"submit\" value=\"".dm_h($t("Konto anlegen","Create account"))."\"></form>
+<p><small>".$t("Das Konto bekommt die Rechte „Verwalter der Arbeitsgruppe“ in dieser Datenbank. Weitere Benutzer legt root später unter Einstellungen → Benutzer an.",
+	"The account gets the rights of a group administrator in this database. root creates more users later under Settings → Users.")."</small></p></div>";
+}
+
 // first login into a new database (main.php): a word of welcome and the choices
 if (!empty($_REQUEST["welcome"]) && getGVar("welcome_pending")) {
 	setGVar("welcome_pending",0);
@@ -228,7 +277,7 @@ if (!empty($_REQUEST["welcome"]) && getGVar("welcome_pending")) {
 			"<b>From another new installation</b> (e.g. from the Windows version to a server): there under ".$dm." → Export <b>Download</b>, then import the file here the same way.")."</li>".
 		"<li>".$t("<b>Eine Chemikalienliste aus Excel:</b> in Excel als <i>Text (Tabstopp-getrennt)</i> speichern und hier unter Import mit <b>„".$tab."“</b> einlesen; die Spalten ordnet man beim Import zu.",
 			"<b>A chemicals list from Excel:</b> save it in Excel as <i>Text (tab delimited)</i> and read it in here under Import with <b>\"".$tab."\"</b>; the columns are assigned during the import.")."</li>".
-		"<li>".$t("<b>Neu beginnen:</b> unter Einstellungen → Benutzer die Mitarbeiter anlegen, dann Lager und Laborjournale.","<b>Start fresh:</b> create the coworkers under Settings → Users, then storages and lab journals.")."</li>".
+		"<li>".$t("<b>Neu beginnen:</b> oben Ihr eigenes Benutzerkonto anlegen; weitere Mitarbeiter unter Einstellungen → Benutzer, dann Lager und Laborjournale.","<b>Start fresh:</b> create your own user account above; more coworkers under Settings → Users, then storages and lab journals.")."</li>".
 		"<li>".$t("<b>Erst ausprobieren:</b> unten unter Beispieldaten eine eigene Beispieldatenbank anlegen; Ihre Daten bleiben davon unberührt.","<b>Try it out first:</b> create a separate sample database below under sample data; your data stay untouched.")."</li>".
 		"</ol><p><small>".$t("Ersetzt ein Import eine vorhandene Datenbank, wird sie vorher gesichert. Diese Seite ist jederzeit über „".$dm."“ in der Kopfzeile erreichbar.","When an import replaces an existing database, it is backed up first. This page is always available through \"".$dm."\" in the top bar.")."</small></p></div>";
 }

@@ -1248,6 +1248,7 @@ $err_msg."
 </table>
 </form>
 
+<p style=\"max-width:420px;text-align:left\"><small>".($lang=="de"?"Der Verwalter meldet sich mit dem Benutzernamen <b>root</b> an, alle anderen mit dem Konto, das root für sie angelegt hat. Die Datenbank heißt meist <b>storage</b>.":"The administrator logs in with the user name <b>root</b>, everyone else with the account root created for them. The database is usually called <b>storage</b>.")."</small></p>
 <div style=\"color:gray;text-align:justify\"><small>".s("licence")."</small></div>
 </td></tr></table>".
 script;

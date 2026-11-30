@@ -199,6 +199,53 @@ valid_port() { printf '%s' "$1" | grep -Eq '^[0-9]{1,5}$' && [ "$1" -ge 1 ] && [
 
 backup_now() { sh "$dir/tools/backup.sh"; }
 
+# On a computer with a desktop: the address opens in the browser of the person who started sudo (on a server
+# without one nothing happens). Fails when no browser could be started.
+open_browser() {
+	interactive || return 1
+	u=${SUDO_USER:-}
+	[ -n "$u" ] && [ "$u" != root ] && command -v xdg-open >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1 || return 1
+	uid=$(id -u "$u" 2>/dev/null) || return 1
+	rt=/run/user/$uid
+	[ -S "$rt/bus" ] || return 1
+	wl=""; for s in "$rt"/wayland-*; do if [ -S "$s" ]; then wl=$(basename "$s"); break; fi; done
+	disp=${DISPLAY:-}; if [ -z "$disp" ] && [ -S /tmp/.X11-unix/X0 ]; then disp=:0; fi
+	[ -n "$wl$disp" ] || return 1
+	home=$(getent passwd "$u" | cut -d: -f6)
+	# shellcheck disable=SC2086
+	runuser -u "$u" -- env HOME="${home:-/tmp}" XDG_RUNTIME_DIR="$rt" DBUS_SESSION_BUS_ADDRESS="unix:path=$rt/bus" \
+		${wl:+WAYLAND_DISPLAY=$wl} ${disp:+DISPLAY=$disp} xdg-open "$1" >/dev/null 2>&1 &
+	return 0
+}
+# tell_done ADDRESS PENDING(1: the administrator password is not set yet) [open]: what to do now, for people who
+# install it for the first time; with "open" the browser opens the page
+tell_done() {
+	say ""
+	opened=0
+	if [ "${3:-}" = open ] && open_browser "$1"; then opened=1; fi
+	if [ "$2" = 1 ]; then
+		say "$(t "Fertig. open enventory ist installiert." "Done. open enventory is installed.")"
+		if [ "$opened" = 1 ]; then
+			say "$(t "Der Browser öffnet sich jetzt. Falls nicht, diese Adresse im Browser öffnen:" "The browser opens now. If it does not, open this address in a browser:")"
+		else
+			say "$(t "Jetzt diese Adresse im Browser öffnen (auch von anderen Rechnern, je nach Zugriff):" "Now open this address in a browser (also from other computers, depending on the access):")"
+		fi
+		say ""
+		say "    $1"
+		say ""
+		say "$(t "Dort:" "There:")"
+		say "  1. $(t "ein Passwort für den Verwalter festlegen; er heißt root (fester Name)" "choose a password for the administrator; it is called root (a fixed name)")"
+		say "  2. $(t "„Weiter“: Sie sind als root angemeldet" "\"Next\": you are logged in as root")"
+		say "  3. $(t "Ihr eigenes Benutzerkonto anlegen (für die tägliche Arbeit) – oder die Daten einer alten" "create your own user account (for everyday work) – or take over the data of an old")"
+		say "     $(t "Installation übernehmen; deren Benutzer kommen dann mit" "installation; its users come along then")"
+		say "$(t "Das root-Passwort gut aufbewahren: nur root legt Benutzer an." "Keep the root password safe: only root creates users.")"
+	else
+		say "$(t "Fertig. open enventory läuft unter" "Done. open enventory runs at") $1"
+		[ "$opened" = 0 ] || say "$(t "(im Browser geöffnet)" "(opened in the browser)")"
+	fi
+	say ""
+}
+
 # ---------------------------------------------------------------- getting the new version (both ways)
 # Git in the program folder, as root (the installer always runs with sudo; GitHub needs no key): allowed in a folder
 # of another user, never asking for passwords.
@@ -436,18 +483,8 @@ choose_access() {
 }
 
 docker_done() {
-	address="http://$(shown_port)"
-	say ""
-	if compose exec -T open-enventory test -f /run/oe-setup/secret 2>/dev/null; then
-		say "$(t "Fertig. Jetzt im Browser öffnen:" "Done. Now open in a browser:")"
-		say ""
-		say "    $address"
-		say ""
-		say "$(t "und das Administrator-Passwort festlegen." "and choose the administrator password.")"
-	else
-		say "$(t "Fertig. open enventory läuft unter" "Done. open enventory runs at") $address"
-	fi
-	say ""
+	if compose exec -T open-enventory test -f /run/oe-setup/secret 2>/dev/null; then pending=1; else pending=0; fi
+	tell_done "http://$(shown_port)/" "$pending" "${1:-}"
 }
 
 docker_install() {
@@ -485,7 +522,7 @@ docker_install() {
 
 	build_and_start "${resume_from:-build}"
 	if [ "$backup_cron" = 1 ]; then docker_cron; fi
-	docker_done
+	docker_done open
 	if [ -n "$(env_value OE_LAN_CIDR)" ]; then
 		say "$(t "Hinweis: Im lokalen Netz werden Anmeldungen unverschlüsselt übertragen; für HTTPS siehe README." "Note: in the local network, logins travel unencrypted; for HTTPS see README.")"
 	else
@@ -933,17 +970,8 @@ readable_for_web() {
 
 native_done() {
 	native_address
-	say ""
-	if setup_pending; then
-		say "$(t "Fertig. Jetzt im Browser öffnen:" "Done. Now open in a browser:")"
-		say ""
-		say "    $address"
-		say ""
-		say "$(t "und das Administrator-Passwort festlegen." "and choose the administrator password.")"
-	else
-		say "$(t "Fertig. open enventory läuft unter" "Done. open enventory runs at") $address"
-	fi
-	say ""
+	if setup_pending; then pending=1; else pending=0; fi
+	tell_done "$address" "$pending" "${1:-}"
 }
 
 # set up from the settings in install.conf: packages, Apache and PHP, first login, backups, check
@@ -984,7 +1012,7 @@ native_install() {
 	fi
 	say ""
 	native_apply
-	native_done
+	native_done open
 	[ "$OE_ACCESS" = local ] || say "$(t "Hinweis: Ohne HTTPS werden Anmeldungen unverschlüsselt übertragen; HTTPS einrichten: siehe README." "Note: without HTTPS, logins travel unencrypted; setting up HTTPS: see README.")"
 	say "($(t "Wartung, Backups und Import:" "Maintenance, backups and import:") sudo sh $(me) --help)"
 }
