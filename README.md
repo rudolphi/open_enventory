@@ -66,7 +66,7 @@ Findet der Installer schon eine Installation – hier oder in einem anderen Ordn
 | `sudo sh install-linux.sh` | fragt, was geschehen soll: aktualisieren (Enter), reparieren, Port ändern (Docker), Zugriff bzw. Einstellungen ändern, Status, zusätzlich hier neu installieren (wenn die gefundene in einem anderen Ordner liegt) oder abbrechen |
 | `sudo sh install-linux.sh repair` | mit der vorhandenen Version neu einrichten und starten (Daten und Einstellungen bleiben) |
 | `sudo sh install-linux.sh port [PORT]` | Docker: auf einem anderen Port lauschen |
-| `sudo sh install-linux.sh update` | Sicherung, neue Version holen (`git pull` des ausgecheckten Branches; wurde die Versionsgeschichte im Repository neu geordnet, wird der Ordner nach Rückfrage auf den neuen Stand gesetzt), neu einrichten |
+| `sudo sh install-linux.sh update` | Sicherung, neue Version immer von GitHub holen (`rudolphi/open_enventory`, Branch `rub`), gleich woher der Ordner einmal geklont wurde; hat er eine andere Versionsgeschichte, wird er nach Rückfrage auf den Stand von GitHub gesetzt; dann neu einrichten |
 | `sudo sh install-linux.sh status` | läuft open enventory? |
 | `sudo sh install-linux.sh backup` | alle Datenbanken samt Benutzerkonten nach `backups/open-enventory-<Datum>.sql.gz` |
 | `sudo sh install-linux.sh import DATEI` | Sicherung, dann eine alte Datenbank einspielen und reparieren (siehe unten) |

@@ -193,8 +193,9 @@ valid_port() { printf '%s' "$1" | grep -Eq '^[0-9]{1,5}$' && [ "$1" -ge 1 ] && [
 backup_now() { sh "$dir/tools/backup.sh"; }
 
 # ---------------------------------------------------------------- getting the new version (both ways)
-# Git as root in a folder that belongs to someone else: allowed for this folder only.
-g() { git -c safe.directory="$dir" -C "$dir" "$@"; }
+# Git in the program folder, as root (the installer always runs with sudo; GitHub needs no key): allowed in a folder
+# of another user, never asking for passwords.
+g() { GIT_TERMINAL_PROMPT=0 git -c safe.directory="$dir" -C "$dir" "$@"; }
 update_code() {
 	if [ ! -d "$dir/.git" ]; then
 		say "$(t "Kein Git-Ordner in $dir: keine neue Version zu holen, die vorhandene wird neu eingerichtet." "No Git folder in $dir: no new version to get, the one there is set up again.")"
@@ -206,26 +207,23 @@ update_code() {
 		"$REPO_HTTPS"|"$REPO_SSH"|"$REPO_RUB_HTTPS"|"$REPO_RUB_SSH") ;;
 		*) die "origin does not point to the open enventory repository ($origin)" ;;
 	esac
-	branch=$(g rev-parse --abbrev-ref HEAD) || die "no branch checked out in $dir"
-	# a branch that is gone from the repository (e.g. a working branch that became main): its default branch
-	if ! g ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
-		default=$(g ls-remote --symref origin HEAD 2>/dev/null | sed -n 's|^ref: refs/heads/\([^[:space:]]*\)[[:space:]]*HEAD$|\1|p')
-		[ -n "$default" ] || die "$(t "das Repository ist nicht erreichbar:" "the repository cannot be reached:") $origin"
-		say "$(t "Den Branch $branch gibt es im Repository nicht mehr; es geht mit $default weiter." "The branch $branch is gone from the repository; continuing with $default.")"
-		branch=$default
-	fi
-	run_step "$(t "Neue Version wird geholt" "Getting the new version")" g fetch origin "$branch"
+	# The new version always comes from GitHub (rudolphi/open_enventory, branch rub), whatever the folder was cloned
+	# from (the group's GitLab is only a copy). The folder's own settings (origin) stay as they are; the folder is put
+	# on the branch rub (another branch there, with commits of its own, stays).
+	branch=$BOOT_BRANCH
+	g ls-remote --exit-code --heads "$REPO_HTTPS" "$branch" >/dev/null 2>&1 || die "$(t "GitHub ist von hier nicht erreichbar:" "GitHub cannot be reached from here:") $REPO_HTTPS ($branch)"
+	run_step "$(t "Neue Version wird von GitHub geholt" "Getting the new version from GitHub")" g fetch "$REPO_HTTPS" "$branch"
 	if g merge-base --is-ancestor HEAD FETCH_HEAD 2>/dev/null; then
 		run_step "$(t "Neue Version wird übernommen" "Taking the new version")" g checkout -B "$branch" FETCH_HEAD
 		return 0
 	fi
-	# the history of the branch was renewed in the repository (e.g. its folder layout changed): this folder is set
-	# to the new state, as long as nobody changed the program files here
+	# the folder has another history than GitHub's rub (cloned from the GitLab copy, or rub was renewed): it is set to
+	# GitHub's state, as long as nobody changed the program files here
 	if [ -n "$(g status --porcelain --untracked-files=no)" ]; then
 		g status --short --untracked-files=no | head -n 10 | sed 's/^/    /'
 		die "$(t "in $dir wurden Programmdateien geändert (oben); bitte sichern oder zurücksetzen (git -C $dir stash), dann noch einmal" "program files were changed in $dir (above); please keep or reset them (git -C $dir stash), then again")"
 	fi
-	say "$(t "Die Versionsgeschichte im Repository wurde neu geordnet. Dieser Ordner wird auf den neuen Stand gesetzt;" "The version history in the repository was reorganised. This folder is set to the new state;")"
+	say "$(t "Der Programmstand in $dir hat eine andere Versionsgeschichte als GitHub ($branch). Der Ordner wird auf den Stand von GitHub gesetzt;" "The program in $dir has another version history than GitHub ($branch). The folder is set to GitHub's state;")"
 	say "$(t "Datenbank, Einstellungen (.env) und Sicherungen bleiben." "database, settings (.env) and backups stay.")"
 	ask_yes "$(t "Weiter?" "Continue?")" y || cancelled
 	run_step "$(t "Neue Version wird übernommen" "Taking the new version")" g checkout -f -B "$branch" FETCH_HEAD
