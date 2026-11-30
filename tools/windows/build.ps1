@@ -17,7 +17,7 @@ $ProgressPreference = "SilentlyContinue" # Invoke-WebRequest is very slow with t
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$AppSrc = $Root # the application is the repository's root (as in rudolphi/open_enventory)
+$AppSrc = Join-Path $Root "app" # the application (app/ in the repository)
 $Cache = Join-Path $PSScriptRoot "cache"
 $Stage = Join-Path $PSScriptRoot "stage"
 $Dist = Join-Path $Root "dist"
@@ -116,9 +116,8 @@ Copy-Item (Join-Path $pearEx.FullName "PEAR\Exception.php") "$Stage\pear\PEAR\"
 Copy-Item (Join-Path $pear.FullName "LICENSE*") "$Stage\pear\" -ErrorAction SilentlyContinue
 
 Step "open enventory"
-# the application without the repository's own folders and files (Docker, installers, tools, VectorMol 2 source)
-$notApp = @(".git", "docker", "tools", "vectormol2", "dist", "backups") | ForEach-Object { Join-Path $Root $_ }
-Copy-Tree $AppSrc "$Stage\htdocs" $notApp @("compose.yaml", "install-linux.sh", "README.md", "OFFENE-PUNKTE.md", "CHANGELOG.txt", ".dockerignore", ".gitignore", ".gitattributes")
+# the application: app/ as it is (Docker, the installer, the tools and the VectorMol 2 source sit next to it)
+Copy-Tree $AppSrc "$Stage\htdocs"
 # next to htdocs, as in the container (/var/www/tools): import/export, sample database, redrawing of images
 New-Item -ItemType Directory "$Stage\tools\migrate" -Force | Out-Null
 Copy-Item (Join-Path $Root "tools\regenerate_reaction_images.php") "$Stage\tools\"
@@ -136,7 +135,7 @@ foreach ($ps in Get-ChildItem (Join-Path $PSScriptRoot "runtime") -Filter *.ps1)
 }
 Copy-Item (Join-Path $AppSrc "favicon.ico") "$Stage\open-enventory.ico"
 New-Item -ItemType Directory "$Stage\licenses" -Force | Out-Null
-Copy-Item (Join-Path $AppSrc "COPYING") "$Stage\licenses\open-enventory-AGPL-3.0.txt"
+Copy-Item (Join-Path $Root "COPYING") "$Stage\licenses\open-enventory-AGPL-3.0.txt"
 Copy-Item "$a\LICENSE.txt" "$Stage\licenses\apache-httpd-LICENSE.txt"
 Copy-Item "$a\NOTICE.txt" "$Stage\licenses\apache-httpd-NOTICE.txt"
 if (Test-Path "$Stage\php\license.txt") { Copy-Item "$Stage\php\license.txt" "$Stage\licenses\php-LICENSE.txt" }

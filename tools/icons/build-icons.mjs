@@ -1,14 +1,14 @@
 // Builds open enventory's line icons from its own drawings (glyphs.mjs): one SVG per old icon, same pixel size as the
 // old PNG/GIF. No packages needed.
 // Usage (in tools/icons):  node build-icons.mjs
-// Output: ../../lib/theme/icons/<old name>.svg  (served instead of lib/<old name>.png by lib_theme.php)
+// Output: ../../app/lib/theme/icons/<old name>.svg  (served instead of lib/<old name>.png by lib_theme.php)
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync, copyFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GLYPHS } from "./glyphs.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const appLib = join(here, "../../lib"); // the application is the repository's root
+const appLib = join(here, "../../app/lib"); // the application is app/ in the repository
 const outDir = join(appLib, "theme/icons");
 
 // Colours from VectorMol 2's own palette (VectorMol 2.0). <img> cannot inherit currentColor, so each icon carries its colour.

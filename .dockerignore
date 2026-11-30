@@ -1,9 +1,18 @@
+# The image takes app/ (the web folder) and tools/ (maintenance scripts); everything else stays out of the build.
 *.zip
+*.sql
+*.sql.gz
 **/.svn
+.git
 .env
+.install-state
+install.log
 CHANGELOG.txt
 backups/
-tools/**/node_modules/
-.git
-vectormol2/
 dist/
+vectormol2/
+open_enventory_*/
+tools/**/node_modules/
+tools/windows/
+tools/mac/
+tools/icons/

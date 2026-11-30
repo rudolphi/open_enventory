@@ -2,7 +2,7 @@
 
 open enventory (Chemikalieninventar und elektronisches Laborjournal, © Felix Rudolphi und Lukas Gooßen, AGPL v3) in der Version 2026-11-27, mit neuer Oberfläche und als Docker-Container lauffähig.
 
-Dieser Branch (`rub`) baut auf Felix Rudolphis Repository [rudolphi/open_enventory](https://github.com/rudolphi/open_enventory) auf: dessen Stand, ergänzt um die Korrekturen der SourceForge-Version 2026-10-29, die auf GitHub noch fehlten; darauf die Änderungen der Arbeitsgruppe Gooßen (Ruhr-Universität Bochum) als einzelne Commits. Die Anwendung liegt wie bei Felix an der Wurzel; Docker, Installer, Werkzeuge und der Quelltext von VectorMol 2 (`vectormol2/`) liegen daneben und werden nicht ausgeliefert.
+Dieser Branch (`rub`) baut auf Felix Rudolphis Repository [rudolphi/open_enventory](https://github.com/rudolphi/open_enventory) auf: dessen Stand, ergänzt um die Korrekturen der SourceForge-Version 2026-10-29, die auf GitHub noch fehlten; darauf die Änderungen der Arbeitsgruppe Gooßen (Ruhr-Universität Bochum) als einzelne Commits. Die Anwendung liegt in `app/`; daneben Docker (`docker/`, `compose.yaml`), der Linux-Installer, die Werkzeuge (`tools/`) und der Quelltext von VectorMol 2 (`vectormol2/`), die nicht ausgeliefert werden.
 
 ## Installation
 
@@ -155,18 +155,19 @@ Das [Changelog](CHANGELOG.txt) enthält diese Version und die historischen Versi
 
 | Pfad | Inhalt |
 |---|---|
-| `/` (Wurzel) | die Anwendung, wie in Felix' Repository |
-| `lib/theme/` | Skins (`themes.php`), Stylesheets, Liniensymbole |
-| `VecMol2/` | VectorMol 2 (Build) |
+| `app/` | die Anwendung (in Felix' Repository liegt sie an der Wurzel); im Container `/var/www/html`, unter Windows `htdocs` |
+| `app/lib/theme/` | Skins (`themes.php`), Stylesheets, Liniensymbole |
+| `app/VecMol2/` | VectorMol 2 (Build) |
 | `vectormol2/` | VectorMol 2 (Quelltext; Releases im Projekt der Arbeitsgruppe) |
+| `install-linux.sh` | der Linux-Installer für beide Wege (mit Docker oder direkt): Installation, Update, Reparatur, Port, Status, Backup, Import, Daten übernehmen, Entfernen |
 | `docker/`, `compose.yaml` | Container |
-| `tools/icons/` | erzeugt die Liniensymbole aus den eigenen Zeichnungen in `glyphs.mjs` (`node build-icons.mjs`, ohne npm); ganz gezeichnete Symbole in `custom/` |
-| `tools/regenerate_reaction_images.php` | zeichnet gespeicherte Struktur- und Reaktionsbilder neu (z. B. nach einem Import) |
+| `tools/` | neben der Anwendung, wie im Container (`/var/www/tools`) und unter Windows: |
+| `tools/backup.sh` | Datenbank-Backup (alle Datenbanken, datiert, komprimiert) |
 | `tools/migrate/` | `oe-export.sh` (Export alter Installationen), `oe-import.php` (Import mit Reparatur), `open-enventory-beispiel.sql.gz` (Beispieldatenbank) |
-| `install-linux.sh` | der Linux-Installer für beide Wege (mit Docker oder direkt): Installation, Update, Reparatur, Port, Status, Backup, Import |
+| `tools/regenerate_reaction_images.php` | zeichnet gespeicherte Struktur- und Reaktionsbilder neu (z. B. nach einem Import) |
+| `tools/icons/` | erzeugt die Liniensymbole aus den eigenen Zeichnungen in `glyphs.mjs` (`node build-icons.mjs`, ohne npm); ganz gezeichnete Symbole in `custom/` |
 | `tools/mac/` | Mac-Installer: `open enventory installieren.command` (richtet Docker Desktop ein, baut und startet den Container), `build.py` (packt `dist/open-enventory-mac-<Version>.zip`) |
 | `tools/windows/` | Windows-Installer: `build.ps1` (Komponenten, Prüfsummen), `open-enventory.iss` (Inno Setup), `runtime/oe.ps1` (Start, Stopp, Backup, Konfiguration) |
-| `tools/backup.sh` | Datenbank-Backup (alle Datenbanken, datiert, komprimiert) |
 
 Strukturbilder neu zeichnen (`tools/` ist in den Container eingehängt):
 
@@ -174,7 +175,7 @@ Strukturbilder neu zeichnen (`tools/` ist in den Container eingehängt):
 docker compose exec open-enventory php /var/www/tools/regenerate_reaction_images.php storage
 ```
 
-Ohne Docker: `OE_APP_DIR=/pfad/zu/open_enventory OE_DB_PASSWORD=... php tools/regenerate_reaction_images.php storage`.
+Ohne Docker (findet `app/` von selbst): `OE_DB_PASSWORD=... php tools/regenerate_reaction_images.php storage`.
 
 ## Lizenz
 

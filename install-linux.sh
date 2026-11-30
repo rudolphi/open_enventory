@@ -123,7 +123,7 @@ done
 if [ -n "$import_file" ]; then import_file=$(cd "$(dirname "$import_file")" 2>/dev/null && pwd)/$(basename "$import_file") || true; fi
 
 here=$(cd "$(dirname "$0")" && pwd)
-in_project() { [ -f "$1/install-linux.sh" ] && [ -f "$1/compose.yaml" ] && [ -f "$1/index.php" ]; }
+in_project() { [ -f "$1/install-linux.sh" ] && [ -f "$1/compose.yaml" ] && { [ -f "$1/app/index.php" ] || [ -f "$1/index.php" ]; }; }
 use_dir() { dir=$1; log="$dir/install.log"; }
 # started on its own (downloaded, or piped into sh): the program folder is fetched or brought up to date first
 bootstrap=0
@@ -221,6 +221,7 @@ update_code() {
 	run_step "$(t "Neue Version wird von GitHub geholt" "Getting the new version from GitHub")" g fetch "$REPO_HTTPS" "$branch"
 	if g merge-base --is-ancestor HEAD FETCH_HEAD 2>/dev/null; then
 		run_step "$(t "Neue Version wird übernommen" "Taking the new version")" g checkout -B "$branch" FETCH_HEAD
+		move_local_app_files
 		return 0
 	fi
 	# the folder has another history than GitHub's rub (cloned from the GitLab copy, or rub was renewed): it is set to
@@ -233,6 +234,20 @@ update_code() {
 	say "$(t "Datenbank, Einstellungen (.env) und Sicherungen bleiben." "database, settings (.env) and backups stay.")"
 	ask_yes "$(t "Weiter?" "Continue?")" y || cancelled
 	run_step "$(t "Neue Version wird übernommen" "Taking the new version")" g checkout -f -B "$branch" FETCH_HEAD
+	move_local_app_files
+}
+# The program moved into app/ (earlier it was the folder itself): files of the application that were kept only here,
+# not in Git (lib_customization.php, say), move along into app/.
+move_local_app_files() {
+	[ -d "$dir/app" ] || return 0
+	for f in "$dir"/*.php "$dir"/*.ini; do
+		[ -f "$f" ] || continue
+		name=$(basename "$f")
+		g ls-files --error-unmatch "$name" >/dev/null 2>&1 && continue # a file of the repository itself
+		[ -e "$dir/app/$name" ] && continue
+		mv "$f" "$dir/app/$name"
+		say "$(t "In den Programmordner app/ verschoben:" "Moved into the program folder app/:") $name"
+	done
 }
 
 # ================================================================ way 1: Docker
@@ -435,7 +450,7 @@ docker_done() {
 }
 
 docker_install() {
-	[ -f "$dir/compose.yaml" ] && [ -f "$dir/docker/Dockerfile" ] && [ -f "$dir/index.php" ] ||
+	[ -f "$dir/compose.yaml" ] && [ -f "$dir/docker/Dockerfile" ] && [ -f "$dir/app/index.php" ] ||
 		die "$(t "die Programmdateien fehlen in" "the program files are missing in") $dir"
 	need_root
 	say ""
@@ -702,9 +717,9 @@ check_system() {
 	fi
 	have_apache=0; command -v apache2 >/dev/null 2>&1 && have_apache=1
 	have_mariadb=0; command -v mariadbd >/dev/null 2>&1 && have_mariadb=1
-	# the application is the project folder itself (as in rudolphi/open_enventory); older checkouts held it in a
+	# the application: app/ in the project folder; older checkouts held it in the folder itself or in a
 	# subfolder open_enventory_<date>
-	if [ -f "$dir/index.php" ]; then app=$dir; else app=$(ls -d "$dir"/open_enventory_*/ 2>/dev/null | sort | tail -n 1); app=${app%/}; fi
+	if [ -f "$dir/app/index.php" ]; then app=$dir/app; elif [ -f "$dir/index.php" ]; then app=$dir; else app=$(ls -d "$dir"/open_enventory_*/ 2>/dev/null | sort | tail -n 1); app=${app%/}; fi
 	[ -n "$app" ] && [ -f "$app/index.php" ] || die "$(t "die Programmdateien fehlen in" "the program files are missing in") $dir"
 }
 

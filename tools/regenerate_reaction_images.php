@@ -18,7 +18,7 @@ if (PHP_SAPI !== "cli") {
 }
 $appDir = getenv("OE_APP_DIR") ?: "";
 if ($appDir === "") {
-	foreach (array("/var/www/html", __DIR__."/..", __DIR__."/../open_enventory_2026-11-27", __DIR__."/../htdocs") as $candidate) { // container, repository, portable Windows version
+	foreach (array("/var/www/html", __DIR__."/../app", __DIR__."/..", __DIR__."/../open_enventory_2026-11-27", __DIR__."/../htdocs") as $candidate) { // container, repository, portable Windows version
 		if (is_file($candidate."/lib_draw_molecule.php")) {
 			$appDir = $candidate;
 			break;
