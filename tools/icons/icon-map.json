@@ -1,5 +1,5 @@
 {
-  "_comment": "Old open enventory icon (lib/<name>.png|gif) -> Lucide icon name, optional colour role. Roles: default, danger, success, brand, disabled. Icons not listed keep their old image.",
+  "_comment": "Old open enventory icon (lib/<name>.png|gif) -> motif in glyphs.mjs (drawn for open enventory), optional colour role. Roles: default, danger, success, brand, disabled. Icons not listed keep their old image.",
   "1st": ["chevron-first"], "1st_deac": ["chevron-first", "disabled"],
   "last": ["chevron-last"], "last_deac": ["chevron-last", "disabled"],
   "prev": ["chevron-left"], "prev_deac": ["chevron-left", "disabled"],
@@ -11,7 +11,7 @@
   "dropdown": ["chevron-down"],
   "collapse": ["panel-left-close"], "expand": ["panel-left-open"],
   "plus": ["plus"], "add_line_sm": ["plus"], "add_line_vsm": ["plus"], "minus": ["minus"], "minus_gray": ["minus", "disabled"],
-  "new": ["plus"], "all": ["list-checks"],
+  "new": ["plus"], "new_entry_sm": ["file-plus", "default", 20], "all": ["list-checks"],
 
   "save_sm": ["save"], "save_mini": ["save"], "save_disabled_sm": ["save", "disabled"],
   "edit_sm": ["pencil"], "edit_rc_sm": ["pencil-line"], "edit_col_sm": ["columns-3-cog"],

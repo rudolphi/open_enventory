@@ -141,7 +141,7 @@ Das [Changelog](CHANGELOG.txt) enthält diese Version und die historischen Versi
 - **Windows-Installation:** Ein portables Setup bündelt Apache, PHP und MariaDB für den eigenen Rechner.
 - **Datenmanagement:** Datenbanken aus bestehenden Installationen importieren, Sicherungen exportieren, Beispieldaten anlegen und ausgewählte Einträge mit Vorschau und Sicherung löschen.
 - **Skins:** VectorMol (Standard), RUB, Flatly, Dark, System und Classic (das Original-Aussehen). Auswahl oben rechts in der Kopfzeile oder über `?skin=<name>` an jeder Adresse. Gespeichert pro Browser.
-- **Oberfläche:** schlanke Kopfzeile für Inventar und Laborjournal, Liniensymbole (Lucide, ISC) statt der alten Bilder, kompaktere Formulare und Listen, Editor-Werkzeugleiste nur bei Fokus, Rückfrage beim Blättern mit ungespeicherten Änderungen.
+- **Oberfläche:** schlanke Kopfzeile für Inventar und Laborjournal, eigene Liniensymbole statt der alten Bilder, kompaktere Formulare und Listen, Editor-Werkzeugleiste nur bei Fokus, Rückfrage beim Blättern mit ungespeicherten Änderungen.
 - **Strukturen:** VectorMol 2 als Standard-Editor, SVG-Strukturbilder mit den Atomfarben von VectorMol 2 (auch im Dark-Skin) und wieder erreichbare Schaltflächen in der Strukturvorschau.
 - **Substruktursuche:** Der Feinvergleich nach dem Fingerprint-Vorfilter läuft ab 1000 Kandidaten parallel auf allen Prozessorkernen (Arbeitsprozesse `substructure_worker.php`, die sich kleine Pakete holen; bei Problemen automatisch wieder nacheinander). PHP mit JIT. Höchstzahl der Prozesse optional über `$g_settings["no_processors"]`.
 - **Fehlerbehebungen:** Korrekturen im Bestellsystem, am Barcode-Terminal und bei der Tab-Navigation.
@@ -155,7 +155,7 @@ Das [Changelog](CHANGELOG.txt) enthält diese Version und die historischen Versi
 | `VecMol2/` | VectorMol 2 (Build) |
 | `vectormol2/` | VectorMol 2 (Quelltext; Releases im Projekt der Arbeitsgruppe) |
 | `docker/`, `compose.yaml` | Container |
-| `tools/icons/` | erzeugt die Liniensymbole aus Lucide (`npm install`, `node build-icons.mjs`); eigene Symbole in `custom/` |
+| `tools/icons/` | erzeugt die Liniensymbole aus den eigenen Zeichnungen in `glyphs.mjs` (`node build-icons.mjs`, ohne npm); ganz gezeichnete Symbole in `custom/` |
 | `tools/regenerate_reaction_images.php` | zeichnet gespeicherte Struktur- und Reaktionsbilder neu (z. B. nach einem Import) |
 | `tools/migrate/` | `oe-export.sh` (Export alter Installationen), `oe-import.php` (Import mit Reparatur), `open-enventory-beispiel.sql.gz` (Beispieldatenbank) |
 | `install-linux.sh` | Linux-Installer: fragt, ob mit Docker oder direkt, und ruft dann `install-docker-linux.sh` bzw. `install-native-linux.sh` auf (Installation, Update, Status, Backup, Import) |
@@ -173,6 +173,6 @@ Ohne Docker: `OE_APP_DIR=/pfad/zu/open_enventory OE_DB_PASSWORD=... php tools/re
 
 ## Lizenz
 
-open enventory: GNU Affero General Public License v3 (siehe `COPYING`). „open enventory“ ist eine eingetragene Marke von Felix Rudolphi und Lukas Gooßen. Lucide-Symbole: ISC. VectorMol 2: Apache License 2.0.
+open enventory: GNU Affero General Public License v3 (siehe `COPYING`). „open enventory“ ist eine eingetragene Marke von Felix Rudolphi und Lukas Gooßen. VectorMol 2: Apache License 2.0.
 
 Der Windows-Installer enthält außerdem unverändert: Apache HTTP Server (Apache License 2.0, Build von Apache Lounge), PHP (PHP License 3.01), MariaDB (GPL v2, Quelltext unter [mariadb.org](https://mariadb.org/download/)), PEAR-Basisklassen (BSD), das CA-Zertifikatsbündel von curl/Mozilla (MPL 2.0). Die Lizenztexte liegen im Programmordner unter `licenses\`.
