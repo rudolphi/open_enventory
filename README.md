@@ -19,7 +19,7 @@ Von einfach nach aufwendig:
 
 ## Windows: eine Datei starten
 
-1. Die Setup-Datei herunterladen: unter [Releases](https://github.com/rudolphi/open_enventory/releases) beim neuesten Eintrag die Datei **`open-enventory-setup-<Version>.exe`** anklicken (unter *Assets*). Zurzeit: [open-enventory-setup-2026.11.30.exe](https://github.com/rudolphi/open_enventory/releases/download/rub-2026.11.30/open-enventory-setup-2026.11.30.exe), eine Testversion aus diesem Branch. Nicht *Code → Download ZIP*: das ist der Quelltext, kein Setup.
+1. Die Setup-Datei herunterladen: unter [Releases](https://github.com/rudolphi/open_enventory/releases) beim neuesten Eintrag die Datei **`open-enventory-setup-<Version>.exe`** anklicken (unter *Assets*). Zurzeit: [open-enventory-setup-2026.12.01.exe](https://github.com/rudolphi/open_enventory/releases/download/rub-2026.12.01/open-enventory-setup-2026.12.01.exe), eine Testversion aus diesem Branch. Nicht *Code → Download ZIP*: das ist der Quelltext, kein Setup.
 2. Die heruntergeladene Datei (im Ordner *Downloads*) doppelklicken. Windows SmartScreen warnt, weil das Setup nicht signiert ist: *Weitere Informationen → Trotzdem ausführen*.
 3. Dem Setup folgen (*Weiter*, *Installieren*). Am Ende ist *open enventory jetzt starten* angehakt: *Fertigstellen* klicken. Der Browser öffnet sich und führt durch die Einrichtung: das Passwort für den Verwalter festlegen (er heißt fest `root`), *Weiter*, im Kasten *Einrichtung* das eigene Benutzerkonto anlegen (oder die Datensicherung einer alten Installation einspielen; deren Benutzer kommen mit) und *Einrichtung abschließen*.
 
