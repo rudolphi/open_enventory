@@ -31,7 +31,7 @@ mkdir -p "$app/Contents/MacOS" "$res/open-enventory" "$work/scripts" "$root/dist
 git -C "$root" archive --format=tar HEAD -- . \
 	':(exclude)vectormol2' ':(exclude)tools/windows' ':(exclude)tools/icons' ':(exclude)tools/mac' ':(exclude)dist' \
 	':(exclude)compose.yaml' ':(exclude)install-linux.sh' ':(exclude)README.md' ':(exclude)OFFENE-PUNKTE.md' \
-	':(exclude)CHANGELOG.txt' ':(exclude).gitignore' ':(exclude).gitattributes' \
+	':(exclude)CHANGELOG.txt' ':(exclude).gitignore' ':(exclude).gitattributes' ':(exclude).github' \
 	| tar -x -C "$res/open-enventory"
 cp "$here/compose.yaml" "$res/open-enventory/compose.yaml"
 printf 'open enventory %s (macOS, Docker), commit %s\n' "$version" "$(git -C "$root" rev-parse --short HEAD)" > "$res/open-enventory/VERSION.txt"
