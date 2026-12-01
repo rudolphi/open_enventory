@@ -23,7 +23,7 @@ const bad = (why: string) => new Error(`Not a molfile the editor can read: ${why
 // ---- Reading ----
 export const isRxn = (text: string) => /^\s*\$RXN/.test(text);
 
-// A molfile (V2000 or V3000) as a drawing, its median bond one bond length.
+// A molfile (V2000 or V3000) as a drawing, its median bond one bond length, its structures close (packFragments).
 export function readMol(text: string): Molecule {
   if (text.length > MOST_TEXT) throw bad("too large");
   // V3000: a coordinative bond (type 9) to a metal is drawn as a plain bond, and a complex as it was drawn (uncoordinate),
@@ -31,7 +31,7 @@ export function readMol(text: string): Molecule {
   if (/V3000/.test(text.slice(0, 2000))) {
     const m = readMolfileV3000(text), metal = m.atoms.map((a) => isMetalAtom(a));
     for (const b of m.bonds) if (b.display === "dative" && metal[b.atoms[0]] !== metal[b.atoms[1]]) { delete b.display; b.query = "any"; }
-    return E.normaliseMolecule(uncoordinate(m));
+    return E.packFragments(E.normaliseMolecule(uncoordinate(m)));
   }
   const lines = text.replace(/\r/g, "").split("\n"), c = lines[3];
   if (!c || !/V2000/.test(c) && !/^\s*\d+\s+\d+/.test(c)) throw bad("no counts line");
@@ -108,7 +108,7 @@ export function readMol(text: string): Molecule {
   mol = haptoCentres(mol);
   const ringOf = new Set(mol.atoms.flatMap((a) => (a.centre && !a.centre.variable ? [a.centre.atoms] : [])).filter((g) => g.length >= 3).flatMap((g) => g));
   mol = { ...mol, bonds: mol.bonds.map(({ arom, ...b }: Molecule["bonds"][number] & { arom?: true }) => (arom && ringOf.has(b.atoms[0]) && ringOf.has(b.atoms[1]) ? { ...b, type: AROMATIC } : b)) };
-  return E.normaliseMolecule(uncoordinate(mol));
+  return E.packFragments(E.normaliseMolecule(uncoordinate(mol)));
 }
 
 // π complexes as a lab journal stores them (open enventory, lib_molecule_metalorg.php): the metal bonded to each atom of
@@ -174,7 +174,7 @@ export function layoutReaction(reactants: Molecule[], products: Molecule[], agen
   const from = x + (reactants.length ? 0.8 : 0), width = Math.max(2.5, ...agents.map((m) => { const b = E.getAtomBox(m); return b ? b[2] - b[0] + 1 : 0; }));
   out = E.insertArrow(out, { kind: "reaction", from: [from, 0], to: [from + width, 0] })[0];
   let ay = 0.6;
-  for (const m of agents) { const b = E.getAtomBox(m) ?? [0, 0, 0, 0]; out = E.insertMolecule(out, m, [from + width / 2 - (b[0] + b[2]) / 2, ay - b[1]]).mol; ay += b[3] - b[1] + 0.6; }
+  for (const m of agents) { const b = E.getAtomBox(m) ?? [0, 0, 0, 0]; out = E.insertMolecule(out, m, [from + width / 2 - (b[0] + b[2]) / 2, ay - b[1]]).mol; ay += b[3] - b[1] + 1.5; } // further apart than REAGENT_NEAR (react.ts), so each stays its own
   x = from + width + 0.8;
   products.forEach((m, k) => { if (k) { out = E.addText(out, { text: "+", x: x + 0.55, y: -0.25, size: 10 })[0]; x += 1.6; } place(m); });
   return out;

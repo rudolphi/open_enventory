@@ -2,7 +2,8 @@
 // (blue) and, on either, a leaving group (red: the atom and everything beyond it, Cl, B(OH)2, OH). A joining atom
 // without a leaving group gives up a hydrogen (ethanol's O). The reactants stay as drawn; the product is a copy.
 import * as E from "./core/edit.ts";
-import { getBondOrder, type Molecule } from "./core/model.ts";
+import { getBondOrder, type Arrow, type Molecule, type P } from "./core/model.ts";
+import type { RxnStep } from "./mdl.ts";
 import { getImplicitHydrogens } from "./core/chem.ts";
 
 export type Marks = { join: number[]; leave: number[]; bond?: number };
@@ -295,4 +296,38 @@ export function byproductOf(m: Molecule, marks: Marks): Molecule | undefined {
     }
   }
   return { atoms, bonds };
+}
+
+// The structures of one reaction step, as the molfile's parts: a structure is a set of connected atoms, and those
+// before the arrow's middle third are reactants, beyond it products, the rest reagents. Beside the arrow only a plus
+// sign parts two structures: K⁺ and ⁻OtBu, or a dimer without bonds between its halves, with no plus sign between
+// them are one reactant, as in VectorMol. Reagents over and under the arrow are one where they come within
+// REAGENT_NEAR bond lengths of each other (atom to atom). plus: the middles of the plus signs. Each part's atoms in
+// order, the parts in the order of their first atom.
+export const REAGENT_NEAR = 1.25;
+export function reactionStep(m: Molecule, a: Arrow, plus: P[]): RxnStep {
+  const d: P = [a.to[0] - a.from[0], a.to[1] - a.from[1]], l = Math.hypot(...d) || 1, u: P = [d[0] / l, d[1] / l];
+  const mid: P = [(a.from[0] + a.to[0]) / 2, (a.from[1] + a.to[1]) / 2];
+  const along = (q: readonly number[]) => (q[0] - mid[0]) * u[0] + (q[1] - mid[1]) * u[1];
+  const side = (t: number) => (t < -l / 2 ? -1 : t > l / 2 ? 1 : 0);
+  const frags = E.getMolecules(m).map((g) => ({ g, t: g.reduce((s, i) => s + along(m.atoms[i].location) / g.length, 0) }));
+  const parts: { [k: number]: number[][] } = { [-1]: [], 0: [], 1: [] };
+  for (const s of [-1, 1]) {
+    const row = frags.filter((f) => side(f.t) === s).sort((p, q) => p.t - q.t), signs = plus.map(along).filter((t) => side(t) === s);
+    let cur: number[] | undefined;
+    row.forEach((f, k) => {
+      if (!cur || signs.some((t) => t > row[k - 1].t && t < f.t)) parts[s].push((cur = [...f.g]));
+      else cur.push(...f.g);
+    });
+  }
+  // Reagents: joined while any two come near (union of near pairs).
+  const over = frags.filter((f) => side(f.t) === 0).map((f) => f.g), root = over.map((_, k) => k);
+  const find = (k: number): number => (root[k] === k ? k : (root[k] = find(root[k])));
+  const near = (g: number[], h: number[]) => g.some((i) => h.some((j) => Math.hypot(m.atoms[i].location[0] - m.atoms[j].location[0], m.atoms[i].location[1] - m.atoms[j].location[1]) < REAGENT_NEAR));
+  for (let p = 0; p < over.length; p++) for (let q = p + 1; q < over.length; q++) if (near(over[p], over[q])) root[find(p)] = find(q);
+  const joined = new Map<number, number[]>();
+  over.forEach((g, k) => joined.set(find(k), [...(joined.get(find(k)) ?? []), ...g]));
+  parts[0] = [...joined.values()];
+  const tidy = (list: number[][]) => list.map((g) => [...g].sort((x, y) => x - y)).sort((g, h) => g[0] - h[0]);
+  return { reactants: tidy(parts[-1]), products: tidy(parts[1]), agents: tidy(parts[0]) };
 }

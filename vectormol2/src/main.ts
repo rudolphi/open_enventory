@@ -13,7 +13,7 @@ import { measure, STYLE } from "./style.ts";
 import { cleanUp, JOIN, labelGroup, smilesMol, withoutHydrogens } from "./chemistry.ts";
 import { allylArc, dienePairs, isRxn, oddChain, readMol, readRxn, readSdf, writeMol, writeMolV3000, writeRxn, writeRxnV3000, type AttAtom, type RxnStep } from "./mdl.ts";
 import { search as webSearch, suggest as webSuggest } from "./web.ts";
-import { productOf, byproductOf, faceReactants, orientProductForReactants, matchReactionDirections, reactsTowards, decided as reactionDecided, ready as reactionReady, type Marks } from "./react.ts";
+import { productOf, byproductOf, faceReactants, orientProductForReactants, matchReactionDirections, reactsTowards, reactionStep, decided as reactionDecided, ready as reactionReady, type Marks } from "./react.ts";
 import { infoDialog } from "./info.ts";
 import { AROMATIC, HBOND, isBracket, type Arrow, type Caption, type Molecule, type Shape } from "./core/model.ts";
 import { drawArrow, drawMolecule, type Drawing, type Stroke } from "./core/draw.ts";
@@ -258,9 +258,10 @@ function drawProduct() {
   const roles = stepsOf(doc, arrow)[0];
   if (roles) {
     const reacting = new Set([...f0, ...f1]);
+    // A reactant with more than one structure (K⁺ ⁻OtBu) stays whole.
     const reactants = roles.reactants.filter((g) => !g.some((i) => reacting.has(i)));
-    reactants.push(f0);
-    if (!f0.includes(j1)) reactants.push(f1);
+    reactants.push(...roles.reactants.filter((g) => g.some((i) => reacting.has(i))));
+    for (const f of f0.includes(j1) ? [f0] : [f0, f1]) if (!reactants.some((g) => g.includes(f[0]))) reactants.push(f);
     const added = prod.atoms.map((_, i) => doc.atoms.length + i);
     const rowRoles = { reactants, products: [...roles.products, added, ...(byproductIds.length ? [byproductIds] : [])], agents: roles.agents.filter((g) => !g.some((i) => reacting.has(i))) };
     if (level && u[0] > 0) out = spaceRow(out, arrow, true, rowRoles, doc);
@@ -294,7 +295,11 @@ function spaceRow(m: Molecule, arrow: Arrow, level: boolean, roles = stepsOf(m, 
   const x0 = Math.min(arrow.from[0], arrow.to[0]), x1 = Math.max(arrow.from[0], arrow.to[0]), line = (arrow.from[1] + arrow.to[1]) / 2;
   type Part = { atoms: number[]; items: number[]; box: number[]; order?: number; fixed?: boolean };
   const before: Part[] = [], after: Part[] = [], over: number[] = [];
-  for (const f of E.getMolecules(m)) {
+  // A reactant or product of more than one structure (K⁺ ⁻OtBu) moves as one part.
+  const roleOf = new Map<number, number[]>();
+  for (const g of [...(roles?.reactants ?? []), ...(roles?.products ?? [])]) for (const i of g) roleOf.set(i, g);
+  const units = E.getMolecules(m).filter((f) => !roleOf.has(f[0]) || roleOf.get(f[0])![0] === f[0]).map((f) => (roleOf.get(f[0]) ?? f).filter((i) => m.atoms[i]));
+  for (const f of units) {
     const cx = f.reduce((s, i) => s + m.atoms[i].location[0], 0) / f.length;
     const inRole = (list: number[][] | undefined) => list?.some((g) => g.includes(f[0]));
     const target = roles ? inRole(roles.reactants) ? before : inRole(roles.products) ? after : undefined : cx < x0 ? before : cx > x1 ? after : undefined;
@@ -386,16 +391,12 @@ function respaced(m: Molecule): Molecule {
   if (arrows.length !== 1 || Math.abs(a.to[1] - a.from[1]) > 0.25 * Math.abs(a.to[0] - a.from[0]) || a.to[0] <= a.from[0]) return m;
   return spaceRow(m, a, false, stepsOf(doc, reactionArrows(doc).find((x) => x.id === a.id) ?? a)[0], doc);
 }
+// The reaction step of arrow a (the first reaction arrow): its structures as reactants, products and reagents, a
+// structure being what lies between plus signs (react.ts reactionStep).
 function stepsOf(m: Molecule, a = reactionArrows(m)[0]): RxnStep[] {
   if (!a) return [];
-  const d: P = [a.to[0] - a.from[0], a.to[1] - a.from[1]], l = Math.hypot(...d) || 1, u: P = [d[0] / l, d[1] / l], mid: P = [(a.from[0] + a.to[0]) / 2, (a.from[1] + a.to[1]) / 2];
-  const s: RxnStep = { reactants: [], products: [], agents: [] };
-  for (const g of E.getMolecules(m)) {
-    const c = g.reduce((p, i) => [p[0] + m.atoms[i].location[0] / g.length, p[1] + m.atoms[i].location[1] / g.length] as P, [0, 0] as P);
-    const t = (c[0] - mid[0]) * u[0] + (c[1] - mid[1]) * u[1];
-    (t < -l / 2 ? s.reactants : t > l / 2 ? s.products : s.agents).push(g);
-  }
-  return [s];
+  const plus = (m.captions ?? []).filter((c) => c.text.trim() === "+").map((c) => { const b = captionBox(c); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] as P; });
+  return [reactionStep(m, a, plus)];
 }
 const isReaction = (m: Molecule) => reactionArrows(m).length > 0;
 // MDL V2000, as open enventory reads it: an RXN file for a reaction, otherwise a molfile.

@@ -131,3 +131,60 @@ test('water as byproduct is drawn out: H–O–H, the hydrogen of its OH label a
   assert.equal(p.atoms[o].text,undefined);assert.ok(p.bonds.every(b=>b.atoms.includes(o)));
  }
 });
+// Reaction parts (reactionStep): only a plus sign parts structures beside the arrow; reagents join by nearness.
+{
+  const { reactionStep } = await import('../src/react.ts');
+  const { readRxn, writeRxn } = await import('../src/mdl.ts');
+  const arrow = { id: 1, kind: 'reaction', from: [0, 0], to: [3, 0] };
+  const at = (label, x, y, charge) => ({ label, location: [x, y, 0], ...(charge ? { charge } : {}) });
+  test('K+ and tBuO- without a plus sign between them are one reactant', () => {
+    const m = { atoms: [at('C', -6, 0), at('O', -5, 0, -1), at('K', -4, 0, 1), at('C', 5, 0)], bonds: [] };
+    assert.deepEqual(reactionStep(m, arrow, []).reactants, [[0, 1, 2]]);
+    assert.deepEqual(reactionStep(m, arrow, [[-4.5, 0]]).reactants, [[0, 1], [2]]);
+    assert.deepEqual(reactionStep(m, arrow, []).products, [[3]]);
+  });
+  test('reagents over the arrow join only when near', () => {
+    const m = { atoms: [at('K', 1, 1, 1), at('O', 2, 1, -1), at('Pd', 1.5, 3)], bonds: [] };
+    assert.deepEqual(reactionStep(m, arrow, []).agents, [[0, 1], [2]]);
+  });
+  const mol = (atoms) => `\n  test\n\n${String(atoms.length).padStart(3)}  0  0  0  0  0  0  0  0  0999 V2000\n` +
+    atoms.map(([el, x, ch]) => `${x.toFixed(4).padStart(10)}    0.0000    0.0000 ${el.padEnd(3)} 0  ${ch}  0  0  0  0  0  0  0  0  0  0`).join('\n') + '\nM  END\n';
+  test('a salt stored with its ions far apart is read close together, and stays one', () => {
+    const rxn = `$RXN
+
+  test
+
+  2  1
+$MOL
+${mol([['C', 0, 0]])}$MOL
+${mol([['Na', 0, 3], ['O', 40, 5]])}$MOL
+${mol([['N', 0, 0]])}`;
+    const m = readRxn(rxn), na = m.atoms.findIndex((a) => a.label === 'Na'), o = m.atoms.findIndex((a) => a.label === 'O');
+    const gap = Math.hypot(m.atoms[na].location[0] - m.atoms[o].location[0], m.atoms[na].location[1] - m.atoms[o].location[1]);
+    assert.ok(gap > 1 && gap < 1.25, `Na–O ${gap}`);
+    const plus = (m.captions ?? []).filter((c) => c.text === '+').map((c) => [c.x, c.y]);
+    assert.deepEqual(reactionStep(m, m.arrows[0], plus).reactants.map((g) => g.length), [1, 2]);
+  });
+  test('structures drawn near each other are read as drawn', () => {
+    const m = readRxn(`$RXN
+
+  test
+
+  1  1
+$MOL
+${mol([['K', 0, 3], ['O', 2, 5]])}$MOL
+${mol([['N', 0, 0]])}`);
+    const k = m.atoms.findIndex((a) => a.label === 'K'), o = m.atoms.findIndex((a) => a.label === 'O');
+    assert.equal(Math.round(m.atoms[o].location[0] - m.atoms[k].location[0]), 2);
+  });
+  test('an RXN reactant of two fragments stays one when written again', () => {
+    const rxn = `$RXN\n\n  test\n\n  2  1\n$MOL\n${mol([['K', 0, 3], ['O', 1, 5]])}$MOL\n${mol([['C', 0, 0]])}$MOL\n${mol([['N', 0, 0]])}`;
+    const m = readRxn(rxn);
+    const plus = (m.captions ?? []).filter((c) => c.text === '+').map((c) => [c.x, c.y]);
+    const s = reactionStep(m, m.arrows[0], plus);
+    assert.equal(s.reactants.length, 2);
+    assert.equal(s.products.length, 1);
+    assert.deepEqual(s.reactants.map((g) => g.length), [2, 1]);
+    assert.match(writeRxn(m, s), /^ {2}2 {2}1$/m);
+  });
+}
