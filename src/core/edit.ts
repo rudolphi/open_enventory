@@ -595,6 +595,27 @@ export function normaliseMolecule(m: Molecule): Molecule {
   };
 }
 // Structures side by side, left to right, three bond lengths apart, their middles on one line.
+// The structures of one molecule moved together when any lies far from all others (more than far bond lengths, atom to
+// atom): a salt such as Na⁺ HO⁻ stored with its ions far apart, or in another unit (with no bond, the median bond cannot
+// set the scale). They are then put in a row in their order from left to right, gap bond lengths apart (atom boxes),
+// each centred on the first one's height. Left as it is with brackets, which hold places of their own.
+export function packFragments(m: Molecule, gap = 1.1, far = 3): Molecule {
+  const frags = getMolecules(m).filter((f) => f.some((i) => m.atoms[i]));
+  if (frags.length < 2 || m.shapes?.length) return m;
+  const near = (f: number[], g: number[]) => f.some((i) => g.some((j) => dist(pos(m, i), pos(m, j)) <= far));
+  if (frags.every((f) => frags.some((g) => g !== f && near(f, g)))) return m;
+  const box = (f: number[]) => { const xs = f.map((i) => pos(m, i)[0]), ys = f.map((i) => pos(m, i)[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+  const row = frags.map((f) => ({ f, b: box(f) })).sort((p, q) => p.b[0] + p.b[2] - q.b[0] - q.b[2]);
+  const line = (row[0].b[1] + row[0].b[3]) / 2;
+  let out = m, x = row[0].b[2];
+  row.forEach(({ f, b }, k) => {
+    const d: P = [k ? x + gap - b[0] : 0, line - (b[1] + b[3]) / 2];
+    out = translateAtoms(out, new Set(f), d);
+    x = b[2] + d[0];
+  });
+  return out;
+}
+
 export function arrangeInRow(mols: Molecule[]): Molecule {
   let out: Molecule = { atoms: [], bonds: [] }, x = 0;
   for (const m of mols) {
