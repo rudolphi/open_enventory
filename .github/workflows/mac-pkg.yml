@@ -1,0 +1,45 @@
+# Builds the macOS package (dist/open-enventory-<version>.pkg) on a Mac at GitHub, with tools/mac/build-pkg.sh.
+# - A release whose tag starts with "rub-" is published: the package is built from that tag and attached to the
+#   release (version = the tag without "rub-", e.g. rub-2026.12.01 -> 2026.12.01).
+# - A push to the branch rub that changes the Mac installer: the package is built for testing and kept as an artifact
+#   of the run (Actions -> the run -> Artifacts), not attached to any release.
+name: macOS package
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [rub]
+    paths: ["tools/mac/**", ".github/workflows/mac-pkg.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  pkg:
+    if: github.event_name == 'push' || startsWith(github.event.release.tag_name, 'rub-')
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        run: |
+          if [ "${{ github.event_name }}" = release ]; then
+            tag="${{ github.event.release.tag_name }}"
+            echo "version=${tag#rub-}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$(date +%Y.%m.%d)-test" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        run: bash tools/mac/build-pkg.sh "${{ steps.v.outputs.version }}"
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" "dist/open-enventory-${{ steps.v.outputs.version }}.pkg" --clobber --repo "${{ github.repository }}"
+      - name: Keep for testing
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-enventory-${{ steps.v.outputs.version }}.pkg
+          path: dist/open-enventory-${{ steps.v.outputs.version }}.pkg

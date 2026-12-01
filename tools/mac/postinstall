@@ -1,0 +1,11 @@
+#!/bin/bash
+# Runs as root when the package has been installed: opens the setup in Terminal for the user who is logged in at
+# the screen (Docker Desktop, the container in that user's ~/open-enventory, the browser). The installation itself
+# needs nothing else; without a user at the screen the app opens the setup at its first start.
+setup="/Applications/open enventory.app/Contents/Resources/open enventory installieren.command"
+user=$(stat -f %Su /dev/console 2>/dev/null)
+if [ -n "$user" ] && [ "$user" != root ] && [ "$user" != loginwindow ]; then
+	uid=$(id -u "$user")
+	launchctl asuser "$uid" sudo -u "$user" open -a Terminal "$setup" || true
+fi
+exit 0

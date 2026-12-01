@@ -1,19 +1,22 @@
 #!/bin/bash
-# open enventory for macOS: double-click (the first time: right-click -> Open, as the file is not signed by Apple).
+# open enventory for macOS: the setup. The package (open-enventory-<version>.pkg, built by build-pkg.sh) puts it into
+# /Applications/open enventory.app/Contents/Resources, next to the program files (folder open-enventory), and opens
+# it in Terminal right after the installation; the app opens it again when the program files have changed (update)
+# or Docker Desktop is missing.
 #
 # 1. Docker Desktop: used when it is there; otherwise downloaded for this Mac (Apple Silicon or Intel) and
 #    installed, after asking (it needs the administrator password once and its licence must be accepted).
 # 2. open enventory: copied to ~/open-enventory, built and started in a container; the database lives in the
 #    Docker volume open-enventory_oe-db. Only this Mac can reach it (http://localhost:<port>).
-# 3. The app "open enventory" in ~/Applications starts it later (and Docker Desktop with it).
-# Run again for an update: the new version replaces the program files, the database stays.
+# 3. The app "open enventory" (in Applications) starts it later, and Docker Desktop with it.
+# An update (a newer package): the new version replaces the program files, the database stays.
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
 payload=$here/open-enventory
 dest=$HOME/open-enventory
 project=open-enventory
-app=$HOME/Applications/open\ enventory.app
+old_app=$HOME/Applications/open\ enventory.app  # the starter the former ZIP installer made
 
 case "$(defaults read -g AppleLocale 2>/dev/null)${LANG:-}" in de*|*de_*) de=1 ;; *) de=0 ;; esac
 t() { if [ "$de" = 1 ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
@@ -29,7 +32,7 @@ say ""
 say "open enventory – $(t "Installation auf diesem Mac" "installation on this Mac")"
 say ""
 [ "$(uname -s)" = Darwin ] || die "$(t "nur für macOS" "for macOS only")"
-[ -f "$payload/compose.yaml" ] || die "$(t "die Programmdateien fehlen neben diesem Skript (Ordner open-enventory); bitte die ZIP-Datei vollständig entpacken" "the program files are missing next to this script (folder open-enventory); please unpack the whole ZIP file")"
+[ -f "$payload/compose.yaml" ] || die "$(t "die Programmdateien fehlen neben diesem Skript (Ordner open-enventory); bitte das Paket noch einmal installieren" "the program files are missing next to this script (folder open-enventory); please install the package again")"
 
 # ---- Docker Desktop
 docker_bin() {
@@ -86,32 +89,14 @@ say "$(t "Baue und starte den Container (beim ersten Mal einige Minuten) …" "B
 url="http://localhost:$port/"
 for _ in $(seq 1 60); do curl -s -o /dev/null "$url" && break; sleep 2; done
 
-# ---- the app that starts it later: Docker Desktop if needed, the container, the browser
-mkdir -p "$HOME/Applications"
-script="set dockerBin to \"$docker\"
-try
-	do shell script quoted form of dockerBin & \" info\"
-on error
-	do shell script \"open -a Docker\"
-	repeat 60 times
-		delay 5
-		try
-			do shell script quoted form of dockerBin & \" info\"
-			exit repeat
-		end try
-	end repeat
-end try
-do shell script \"cd \" & quoted form of \"$dest\" & \" && \" & quoted form of dockerBin & \" compose -p $project up -d\"
-delay 3
-open location \"$url\""
-rm -rf "$app"
-osacompile -o "$app" -e "$script" >/dev/null 2>&1 || say "$(t "Hinweis: die App zum Starten wurde nicht angelegt" "Note: the app for starting it was not created")"
+# ---- the app in Applications starts it later; the starter the former ZIP installer made is no longer needed
+rm -rf "$old_app"
 
 say ""
 say "$(t "Fertig. open enventory läuft unter" "Done. open enventory runs at") $url"
-say "$(t "Später starten: Programm „open enventory“ (im Ordner Programme Ihres Benutzers, auch über Spotlight)." "Start it later: the app \"open enventory\" (in your user's Applications folder, also through Spotlight).")"
+say "$(t "Später starten: Programm „open enventory“ (im Ordner Programme, auch über Spotlight)." "Start it later: the app \"open enventory\" (in Applications, also through Spotlight).")"
 if [ "$update" = 0 ]; then
-	say "$(t "Im Browser jetzt das Administrator-Passwort (root) festlegen, zweimal eingeben." "In the browser, now choose the administrator password (root), twice.")"
+	say "$(t "Im Browser führt open enventory durch die Einrichtung: zuerst das Administrator-Passwort (root) festlegen." "In the browser, open enventory guides you through the setup: first choose the administrator password (root).")"
 fi
 say "$(t "Beenden: in Docker Desktop den Container „open-enventory“ stoppen. Daten: Docker-Volume open-enventory_oe-db." "Stop: in Docker Desktop, stop the container \"open-enventory\". Data: Docker volume open-enventory_oe-db.")"
 open "$url"

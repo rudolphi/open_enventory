@@ -4,7 +4,7 @@ Stand 29.11.2026.
 
 - **Windows-Setup:** alte Installation (XAMPP o. ä.) und Docker Desktop erkennen und anbieten, sie zu nutzen bzw.
   ihre Daten zu übernehmen.
-- **macOS-Installer:** noch auf keinem Mac getestet (Henric Janning testet).
+- **macOS-Paket:** `.pkg`, gebaut auf GitHub (Workflow *macOS package*); noch auf keinem Mac getestet (Henric Janning testet).
 - **Sciflection:** wie es im Branch `rub` weitergeht, ist mit Felix Rudolphi zu klären.
 - **VectorMol 2 2.0.1:** Standard V3000 im Editor (Quelle in vecmol2 geändert, noch kein Release); bis dahin gibt
   VectorMol 2 2.0.0 V2000, außer der Nutzer stellt V3000 von Hand ein.

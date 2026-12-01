@@ -11,7 +11,7 @@ Von einfach nach aufwendig:
 | Einsatz | Weg |
 |---|---|
 | Eigener Windows-Rechner | [Eine Datei herunterladen und starten](#windows-eine-datei-starten): `open-enventory-setup-<Version>.exe`, ohne Administratorrechte. |
-| Eigener Mac | [Eine ZIP-Datei herunterladen, entpacken, Installer starten](#macos-eine-zip-datei-herunterladen-und-den-installer-starten): `open-enventory-mac-<Version>.zip`; richtet Docker Desktop mit ein. |
+| Eigener Mac | [Ein Paket herunterladen und installieren](#macos-ein-paket-herunterladen-und-installieren): `open-enventory-<Version>.pkg`; richtet Docker Desktop mit ein. |
 | Linux-Server für eine Arbeitsgruppe | [`install-linux.sh` starten](#linux-server-install-linuxsh), Auswahl **1 – mit Docker**. Für den Zugriff im Netz einen Webserver mit HTTPS vorschalten. |
 | Linux-Server neben anderen Webseiten (Ubuntu 24.04+, Debian 12+) | [`install-linux.sh` starten](#linux-server-install-linuxsh), Auswahl **2 – direkt auf dem Server** (Apache, PHP, MariaDB aus den Paketquellen). |
 | Entwicklung, eigener Rechner mit Docker | [Docker Compose von Hand](#docker-compose-von-hand). |
@@ -32,15 +32,17 @@ Daten (Datenbank, Einstellungen, Logs) liegen in `%LOCALAPPDATA%\open-enventory`
 
 **Bauen:** `powershell -ExecutionPolicy Bypass -File tools\windows\build.ps1` (braucht [Inno Setup 6](https://jrsoftware.org/isdl.php)). Die Komponenten werden heruntergeladen und gegen die SHA256-Werte in `build.ps1` geprüft; Ergebnis in `dist\`.
 
-## macOS: eine ZIP-Datei herunterladen und den Installer starten
+## macOS: ein Paket herunterladen und installieren
 
-1. Unter [Releases](https://github.com/rudolphi/open_enventory/releases) beim neuesten Eintrag die Datei **`open-enventory-mac-<Version>.zip`** herunterladen (unter *Assets*). Zurzeit: [open-enventory-mac-2026.11.29.zip](https://github.com/rudolphi/open_enventory/releases/download/rub-2026.11.29/open-enventory-mac-2026.11.29.zip), eine Testversion aus diesem Branch.
-2. Die ZIP-Datei im Ordner *Downloads* doppelklicken; es entsteht der Ordner *open enventory*.
-3. Darin **`open enventory installieren.command`** mit der rechten Maustaste anklicken und *Öffnen* wählen (beim ersten Mal nötig, weil die Datei nicht von Apple signiert ist). Ein Terminal-Fenster führt durch die Installation.
-4. Fehlt Docker Desktop, fragt der Installer, ob er es für diesen Mac (Apple Silicon oder Intel) von docker.com laden und installieren soll, etwa 600 MB; macOS fragt dabei einmal nach Ihrem Passwort. Mit der Installation akzeptiert man die [Lizenz von Docker Desktop](https://www.docker.com/legal/docker-subscription-service-agreement/) (kostenlos für Bildung, Forschung und kleine Firmen).
-5. Am Ende öffnet sich der Browser: dort einmal das Administrator-Passwort (`root`) festlegen, zweimal eingeben.
+1. Unter [Releases](https://github.com/rudolphi/open_enventory/releases) beim neuesten Eintrag die Datei **`open-enventory-<Version>.pkg`** herunterladen (unter *Assets*).
+2. Die Datei im Ordner *Downloads* mit der rechten Maustaste anklicken und *Öffnen* wählen (nötig, weil das Paket nicht von Apple signiert ist). Ab macOS 15 stattdessen: doppelklicken, die Warnung schließen, dann *Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen*.
+3. Dem Installationsprogramm folgen; es legt das Programm *open enventory* in *Programme* ab und fragt dafür nach Ihrem Passwort. Danach öffnet sich ein Terminal-Fenster mit der Einrichtung.
+4. Fehlt Docker Desktop, fragt die Einrichtung, ob sie es für diesen Mac (Apple Silicon oder Intel) von docker.com laden und installieren soll, etwa 600 MB; macOS fragt dabei noch einmal nach Ihrem Passwort. Mit der Installation akzeptiert man die [Lizenz von Docker Desktop](https://www.docker.com/legal/docker-subscription-service-agreement/) (kostenlos für Bildung, Forschung und kleine Firmen).
+5. Am Ende öffnet sich der Browser und führt durch die Einrichtung, wie unter Windows: Passwort für `root`, eigenes Benutzerkonto, *Einrichtung abschließen*.
 
-open enventory läuft dann in einem Container von Docker Desktop, erreichbar nur von diesem Mac (`http://localhost:8080`, ist der Port belegt, der nächste freie). Das Programm liegt in `~/open-enventory`, die Datenbank im Docker-Volume `open-enventory_oe-db`. **Später starten:** Programm *open enventory* (über Spotlight oder im Ordner *Programme* des Benutzers); es startet bei Bedarf auch Docker Desktop. **Beenden:** in Docker Desktop den Container *open-enventory* stoppen. **Update:** die neue ZIP-Datei genauso entpacken und den Installer noch einmal starten; die Daten bleiben. Gebaut wird das Paket mit `python tools/mac/build.py` (Ergebnis in `dist/`).
+open enventory läuft dann in einem Container von Docker Desktop, erreichbar nur von diesem Mac (`http://localhost:8080`, ist der Port belegt, der nächste freie). Das Programm liegt in `~/open-enventory`, die Datenbank im Docker-Volume `open-enventory_oe-db`. **Später starten:** Programm *open enventory* (in *Programme* oder über Spotlight); es startet bei Bedarf auch Docker Desktop. **Beenden:** in Docker Desktop den Container *open-enventory* stoppen. **Update:** das neue Paket genauso installieren; die Einrichtung läuft dann noch einmal, die Daten bleiben.
+
+**Bauen:** auf einem Mac `sh tools/mac/build-pkg.sh <Version>` (Ergebnis in `dist/`). Auf GitHub baut der Workflow *macOS package* (`.github/workflows/mac-pkg.yml`) das Paket selbst: für jedes veröffentlichte Release mit einem Tag `rub-<Version>` und hängt es dort an; bei einem Push auf `rub`, der `tools/mac/` ändert, als Testdatei unter *Actions → Lauf → Artifacts*.
 
 ## Linux-Server: `install-linux.sh`
 
@@ -167,7 +169,7 @@ Das [Changelog](CHANGELOG.txt) enthält diese Version und die historischen Versi
 | `tools/migrate/` | `oe-export.sh` (Export alter Installationen), `oe-import.php` (Import mit Reparatur), `open-enventory-beispiel.sql.gz` (Beispieldatenbank) |
 | `tools/regenerate_reaction_images.php` | zeichnet gespeicherte Struktur- und Reaktionsbilder neu (z. B. nach einem Import) |
 | `tools/icons/` | erzeugt die Liniensymbole aus den eigenen Zeichnungen in `glyphs.mjs` (`node build-icons.mjs`, ohne npm); ganz gezeichnete Symbole in `custom/` |
-| `tools/mac/` | Mac-Installer: `open enventory installieren.command` (richtet Docker Desktop ein, baut und startet den Container), `build.py` (packt `dist/open-enventory-mac-<Version>.zip`) |
+| `tools/mac/` | Mac-Paket: `build-pkg.sh` (baut auf einem Mac `dist/open-enventory-<Version>.pkg`), `start.sh` (das Programm *open enventory*), `open enventory installieren.command` (Einrichtung: Docker Desktop, Container, Browser), `postinstall` |
 | `tools/windows/` | Windows-Installer: `build.ps1` (Komponenten, Prüfsummen), `open-enventory.iss` (Inno Setup), `runtime/oe.ps1` (Start, Stopp, Backup, Konfiguration) |
 
 Strukturbilder neu zeichnen (`tools/` ist in den Container eingehängt):
