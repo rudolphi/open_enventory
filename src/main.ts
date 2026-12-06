@@ -78,6 +78,8 @@ const V3000_ALLOWED = hostFormat === "v3000" || params.get("v3000") === "true";
 const handOnFormat = () => (!V3000_ALLOWED ? "v2000" : hostFormat ?? settings.mdlFormat);
 const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* not kept */ } };
 let lasso: P[] | undefined; // the lasso's path while it is drawn
+// Select in 3D (the Select menu): for one turn or move only; afterwards, or with Escape, the box (or lasso) again.
+let space = false;
 // The atom a bond (or chain) just drawn ends on: typing goes to it, as a label, until the next action. under: the atom
 // the pointer was over when it was drawn, which does not take the typing from it.
 let target: { atom: number; under?: number } | undefined;
@@ -930,7 +932,7 @@ function fit(max = 1.5) {
 // ---- Pointer ----
 let lastClick: { atom?: number; time: number; changed: boolean; at?: P } | undefined;
 let press: { p: P; screen: P; atom?: number; bond?: number; moved: boolean; pan?: boolean; moving?: boolean;
-  rotate?: { centre: P; start: number; reach: number; mode?: "turn" | "3d"; bond?: BondHandle }; grip?: { id: number; which: "from" | "to" }; was?: boolean; base?: { atoms: Set<number>; items: Set<number> }; end?: P } | undefined;
+  rotate?: { centre: P; start: number; reach: number; mode?: "turn" | "3d"; bond?: BondHandle; atoms?: Set<number> }; grip?: { id: number; which: "from" | "to" }; was?: boolean; base?: { atoms: Set<number>; items: Set<number> }; end?: P } | undefined;
 
 // A hint beside the pointer (empty text: none), as a tooltip but at once and changing with what is under the pointer.
 const tip = document.body.appendChild(Object.assign(document.createElement("div"), { className: "tip", hidden: true }));
@@ -979,6 +981,29 @@ svg.addEventListener("pointerdown", (e) => {
       // Ctrl (or Cmd) turns it in space instead, as VectorMol's 3D rotation.
       press.rotate = { centre, start: Math.atan2(p[1] - centre[1], p[0] - centre[0]), reach: dist(p, centre), ...(bond ? { bond } : {}), ...(e.ctrlKey || e.metaKey ? { mode: "3d" as const } : {}) };
       return;
+    }
+    // Select in 3D (its menu): a drag turns in space, Shift+drag moves; what turns or moves is the selection when the
+    // press is on it or on empty space, else the molecule pressed, or everything when nothing is selected. Ctrl+drag
+    // still draws a frame (or lasso) to select.
+    if (space && !(e.ctrlKey || e.metaKey)) {
+      const hitAtoms = atom !== undefined ? [atom] : bond !== undefined ? [...doc.bonds[bond].atoms] : [];
+      const onSelection = hitAtoms.length > 0 && hitAtoms.every((i) => selection.has(i));
+      const target = hitAtoms.length && !onSelection ? new Set(E.getMolecules(doc).find((f) => f.includes(hitAtoms[0])) ?? hitAtoms)
+        : selection.size ? new Set(selection) : new Set(doc.atoms.map((_, i) => i));
+      if (target.size) {
+        if (e.shiftKey) {
+          selection = target; items = new Set();
+          press.moving = true; press.was = true;
+        } else {
+          const pts = [...target].filter((i) => !doc.atoms[i].centre).map((i) => atomPos(doc, i));
+          const box = pts.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [Infinity, Infinity, -Infinity, -Infinity]);
+          const centre: P = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+          press.rotate = { centre, start: 0, reach: 0, mode: "3d", atoms: target };
+          svg.style.cursor = "grabbing";
+        }
+        draw();
+        return;
+      }
     }
     // What is pressed: an atom, a bond (its two atoms), or an arrow or text. Ctrl takes the whole molecule. A press on
     // something already selected keeps the selection, so it can be dragged; Shift adds to it (a Shift+click on
@@ -1080,7 +1105,7 @@ svg.addEventListener("pointermove", (e) => {
           // lengths of drag (Shift: 15° steps).
           const step = (v: number) => (e.shiftKey ? Math.round(v / SNAP) * SNAP : v);
           const ay = step(((p[0] - press.p[0]) * Math.PI) / 2), ax = step((-(p[1] - press.p[1]) * Math.PI) / 2);
-          preview = rotate3D(doc, r.bond ? r.bond.molecule : selection, r.centre, ax, ay);
+          preview = rotate3D(doc, r.bond ? r.bond.molecule : r.atoms ?? selection, r.centre, ax, ay);
           say(T(`3D: ${Math.round((ay * 180) / Math.PI)}° across, ${Math.round((ax * 180) / Math.PI)}° up`, `3D: ${Math.round((ay * 180) / Math.PI)}° quer, ${Math.round((ax * 180) / Math.PI)}° hoch`));
         } else if (r.bond) {
           // One bond: the whole molecule turns so the bond lies on a 15° grid, the first move snapping it onto the grid.
@@ -1136,6 +1161,19 @@ svg.addEventListener("pointerup", (e) => {
   lasso = undefined;
   if (!pr || pr.pan) return;
   if (pr.grip) { if (preview) commit(preview, true); else draw(); return; }
+  // Select in 3D is for one turn or move: then the box (or lasso) again.
+  const leaveSpace = () => { if (space) { space = false; selectIcon(); } };
+  if (pr.rotate?.atoms && preview) { svg.style.cursor = ""; say(""); commit(respaced(preview), true); leaveSpace(); return; }
+  if (pr.rotate?.atoms && !preview) {
+    // Select in 3D, a click without a drag: selects what was clicked (an atom or bond; Shift adds), or clears.
+    svg.style.cursor = "";
+    const p = toDoc(e), atom = E.getAtomAt(doc, p, 0.3), bond = atom === undefined ? E.getBondAt(doc, p, 0.2) : undefined;
+    const hit = atom !== undefined ? [atom] : bond !== undefined ? [...doc.bonds[bond].atoms] : [];
+    selection = new Set(e.shiftKey ? [...selection, ...hit] : hit);
+    if (!e.shiftKey) items = new Set();
+    draw();
+    return;
+  }
   if (pr.rotate) { svg.style.cursor = ""; say(""); if (preview) commit(respaced(preview), true); else draw(); return; }
   // The Group tool: the atoms in the lasso grouped (a superatom, or a chelating ligand); a click alone does nothing.
   if (tool.kind === "group") {
@@ -1184,6 +1222,7 @@ svg.addEventListener("pointerup", (e) => {
       if (tool.kind === "bond" && tool.end && m.atoms.length > before) m = labelAtom(m, m.atoms.length - 1, tool.end);
       const moved = tool.kind === "select" && pr.moving;
       commit(moved ? E.mergeOverlappingAtoms(m, selection).mol : m, moved);
+      if (moved) leaveSpace();
       // A bond or chain drawn by dragging: its far end takes what is typed next.
       if (tool.kind === "bond" || tool.kind === "chain") {
         const end = doc.atoms.length > before ? doc.atoms.length - 1 : pr.end ? E.getAtomAt(doc, pr.end, 0.1) : undefined;
@@ -2079,6 +2118,7 @@ function markAtoms(ids: number[], t: { kind: "charge"; d: number } | { kind: "ra
 // reaction marks, a template, the mark on a new bond end, the selection, the atom field and the hint go, and Single
 // Bond is the tool, as when the editor opens. A label being typed (its own field) is only left, as before.
 function resetTools() {
+  if (space) { space = false; selectIcon(); } // Escape ends Select in 3D: the box (or lasso) again
   marks = { join: [], leave: [] };
   pendingByproduct = false;
   target = undefined;
@@ -2136,8 +2176,14 @@ mark("select");
 // The Select tool's button shows a box or a lasso, as the settings choose.
 const selectButton = toolButtons[toolButtons.length - 1].b;
 function selectIcon() {
-  selectButton.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${settings.lasso ? ICON.lasso : ICON.select}</svg>`; // our own constant markup
-  const label = settings.lasso ? T("Select (lasso)", "Auswählen (Lasso)") : T("Select", "Auswählen");
+  selectButton.innerHTML = space ? `<span class="glyph">3D</span>` : `<svg viewBox="0 0 24 24" aria-hidden="true">${settings.lasso ? ICON.lasso : ICON.select}</svg>`; // our own constant markup
+  const label = space ? T("Select in 3D", "Auswählen in 3D") : settings.lasso ? T("Select (lasso)", "Auswählen (Lasso)") : T("Select", "Auswählen");
+  if (space) {
+    selectButton.title = label + T(": drag turns in space (the selection, the molecule pressed, or all) · Shift+drag: move · Ctrl+drag: select in a frame · click: select",
+      ": Ziehen dreht im Raum (die Auswahl, das angeklickte Molekül oder alles) · Umschalt+Ziehen: verschieben · Strg+Ziehen: im Rahmen auswählen · Klick: auswählen");
+    selectButton.setAttribute("aria-label", label);
+    return;
+  }
   // The tooltip says what a click does, so Ctrl+click (the whole molecule) is found.
   selectButton.title = label + T(": click an atom or bond · Ctrl+click: the whole molecule · drag: all in the frame · Shift: add to the selection",
     ": Atom oder Bindung anklicken · Strg+Klick: das ganze Molekül · Ziehen: alles im Rahmen · Umschalt: zur Auswahl hinzu");
@@ -2146,6 +2192,7 @@ function selectIcon() {
 selectIcon();
 function setLasso(on: boolean) {
   settings.lasso = on;
+  space = false;
   saveSettings();
   selectIcon();
   setTool({ kind: "select" });
@@ -2227,9 +2274,18 @@ toolMenu.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const bs = [...toolMenu.querySelectorAll("button")], n = bs.indexOf(document.activeElement as HTMLButtonElement); bs[(n + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
 });
 addEventListener("pointerdown", (e) => { if (!toolMenu.hidden && !toolMenu.contains(e.target as Node) && !menuOwner?.contains(e.target as Node)) toolMenu.hidden = true; }, true);
-const selectChoices = () => ([[false, T("Box", "Rechteck"), ICON.select], [true, "Lasso", ICON.lasso]] as const).map(([on, text, icon]) => ({ text, icon, checked: settings.lasso === on, run: () => setLasso(on) }));
+function setSpace() {
+  space = true;
+  selectIcon();
+  setTool({ kind: "select" });
+  say(T("Select in 3D: drag turns in space, Shift+drag moves, Ctrl+drag selects in a frame.", "Auswählen in 3D: Ziehen dreht im Raum, Umschalt+Ziehen verschiebt, Strg+Ziehen wählt im Rahmen aus."));
+}
+const selectChoices = (): MenuItem[] => [
+  ...([[false, T("Box", "Rechteck"), ICON.select], [true, "Lasso", ICON.lasso]] as const).map(([on, text, icon]) => ({ text, icon, checked: !space && settings.lasso === on, run: () => setLasso(on) })),
+  { text: T("3D: turn and move in space", "3D: im Raum drehen und verschieben"), glyph: "3D", checked: space, run: setSpace },
+];
 withMenu(selectButton, T("Selection", "Auswahl"), selectChoices);
-stripSources.push({ b: selectButton, is: (t) => t.kind === "select", items: () => selectChoices().map((x) => ({ ...x, label: x.text })) });
+stripSources.push({ b: selectButton, is: (t) => t.kind === "select", items: () => selectChoices().map((x) => ({ ...x, checked: !!x.checked, label: x.text })) });
 // A button that shows one of several tools (the last one picked) and offers the others in its menu.
 const choiceFollows: ((t: Tool) => void)[] = [];
 type ToolChoice = { label: string; icon?: string; glyph?: string; tool: Tool };
