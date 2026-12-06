@@ -40,6 +40,16 @@ export type Bond = {
   colour?: string;
   layoutAnchor?: boolean; // keeps its direction in Clean Up (a reaction's new bond)
   halo?: string; // a highlight set from outside (highlightBond)
+  // A chelating group made by Group (Ctrl+G) whose two bonds leaving it go to one atom (a ligand bound to a metal by
+  // two donor atoms, P^N): the group is drawn as its two donors joined by an arc, this bond. inner holds all its atoms,
+  // the two donors first (as atoms[0], atoms[1]), as they were drawn; text is its label at the arc (may be empty).
+  inner?: Molecule;
+  text?: string;
+  // A bond from a group (an atom with inner, made by Group) to the rest that belongs to another of the group's atoms
+  // than its first: that atom's index in inner. A group with two or more bonds leaving it (an R in a chain) keeps them
+  // all on its labelled atom, each knowing where it goes back to (Ungroup, the molfile). With groups at both ends,
+  // it is the group at atoms[0].
+  joins?: number;
 };
 
 // Free text (plus signs, conditions, labels) at x, y in bond lengths. on: kept above or below that arrow.

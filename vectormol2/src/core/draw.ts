@@ -4,13 +4,14 @@
 import { add, AROMATIC, cross, dist, dot, HBOND, len, mul, getBondOrder, QUADRUPLE, rot, sub, unit, type Arrow, type Atom, type Bond, type Molecule, type P } from "./model.ts";
 import { findRings } from "./rings.ts";
 import { getImplicitHydrogens } from "./chem.ts";
-import { getNeighbourLists } from "./edit.ts";
+import { getMolecules, getNeighbourLists } from "./edit.ts";
 import { writtenUnits } from "./labels.ts";
 
-// Sizes in px. bond: px per bond length.
-export type Style = { bond: number; line: number; bold: number; spacing: number; hash: number; margin: number; size: number; font: string };
+// Sizes in px. bond: px per bond length. depth: a molecule turned in space drawn with depth, its bonds nearer the viewer
+// thicker and those farther away paler (off for drawings for publication).
+export type Style = { bond: number; line: number; bold: number; spacing: number; hash: number; margin: number; size: number; font: string; depth?: boolean };
 export type Run = { text: string; shift?: "sub" | "super" };
-export type TextItem = { x: number; y: number; runs: Run[]; size: number; colour?: string };
+export type TextItem = { x: number; y: number; runs: Run[]; size: number; colour?: string; opacity?: number };
 export type Stroke = { d: string; width: number; colour?: string; dash?: string; fill?: boolean; opacity?: number };
 export type Box = [number, number, number, number]; // left, top, right, bottom (px, y down)
 // ink: each atom's box (its label's, or its point); label: each labelled atom's label box.
@@ -104,7 +105,9 @@ export function drawMolecule(mol: Molecule, s: Style, measure: Measure): Drawing
   const runWidth = (runs: Run[]) => runs.reduce((t, r) => t + w(r.text, r.shift ? s.size * SUB : s.size), 0);
 
   // Labels first: the bonds stop at them.
+  const firstText: number[] = []; // each atom's first text, for the depth
   mol.atoms.forEach((a, i) => {
+    firstText.push(texts.length);
     if (a.hidden || a.centre) return;
     const ns = shownN[i], X = px(i), dirs = ns.map((j) => unit(sub(px(j), X)));
     const sumX = dirs.reduce((t, d) => t + d[0], 0);
@@ -156,6 +159,7 @@ export function drawMolecule(mol: Molecule, s: Style, measure: Measure): Drawing
     // When bonds come from both sides of a long label, the whole label is in their way.
     if (a.text && ns.length > 1) keyBox[i] = labelBox[i];
   });
+  const atomTexts = texts.length;
   // Unpaired electrons: a dot (or two) above the atom or its label.
   mol.atoms.forEach((a, i) => {
     if (!a.radical || a.hidden) return;
@@ -192,12 +196,8 @@ export function drawMolecule(mol: Molecule, s: Style, measure: Measure): Drawing
     // left and right as seen with y up; on screen (y down) they swap
     if (b.position === "left") return -1;
     if (b.position === "right") return 1;
-    const rs = ringsOf.get(bondKey(b.atoms[0], b.atoms[1]));
-    if (rs?.length) {
-      // The ring with most double bonds (the aromatic one), then the smallest.
-      const best = [...rs].sort((x, y) => doubles(y) - doubles(x) || x.length - y.length)[0];
-      return Math.sign(cross(d, sub(centreOf(best), p))) || 1;
-    }
+    const best = ringOfBond(b);
+    if (best) return Math.sign(cross(d, sub(centreOf(best), p))) || 1;
     let l = 0, r = 0;
     for (const end of b.atoms) for (const j of shownN[end]) {
       if (b.atoms.includes(j)) continue;
@@ -207,9 +207,35 @@ export function drawMolecule(mol: Molecule, s: Style, measure: Measure): Drawing
     return l > r ? 1 : r > l ? -1 : 0;
   };
   const doubles = (r: number[]) => r.filter((i, k) => { const t = typeOf.get(bondKey(i, r[(k + 1) % r.length])); return t === 2 || t === AROMATIC; }).length;
+  // The ring a double bond's second line goes into: the one with most double bonds (the aromatic one), then the smallest.
+  function ringOfBond(b: Bond): number[] | undefined {
+    const rs = ringsOf.get(bondKey(b.atoms[0], b.atoms[1]));
+    return rs?.length ? [...rs].sort((x, y) => doubles(y) - doubles(x) || x.length - y.length)[0] : undefined;
+  }
+  // In a ring turned in space (its atoms apart in depth), the second line lies in the ring's plane: the bond moved
+  // towards the ring's middle by the spacing, measured in space, so it stays as close to its bond as in a flat ring
+  // however the ring is seen (a fixed offset on the screen would put it outside a ring seen edge-on). Moving towards the
+  // middle also shortens it at both ends. Undefined for a flat ring, which is drawn as always.
+  const z = (i: number) => mol.atoms[i].location[2] ?? 0;
+  function inPlane(b: Bond): [P, P] | undefined {
+    const r = ringOfBond(b);
+    if (!r) return undefined;
+    const zs = r.map(z);
+    if (Math.max(...zs) - Math.min(...zs) < 0.05) return undefined;
+    const c3 = [0, 1, 2].map((k) => r.reduce((t, i) => t + (k < 2 ? mol.atoms[i].location[k] : z(i)), 0) / r.length);
+    const [i, j] = b.atoms, mid = [0, 1, 2].map((k) => ((k < 2 ? mol.atoms[i].location[k] : z(i)) + (k < 2 ? mol.atoms[j].location[k] : z(j))) / 2);
+    const apothem = Math.hypot(c3[0] - mid[0], c3[1] - mid[1], c3[2] - mid[2]) * L;
+    if (apothem < 1e-6) return undefined;
+    const f = Math.min(0.45, s.spacing / apothem), c = centreOf(r);
+    return [add(px(i), mul(sub(c, px(i)), f)), add(px(j), mul(sub(c, px(j)), f))];
+  }
+  const main = new Set<number>(); // the strokes that are a bond's own line (depth makes them bold, never a second line)
 
   const line = (a: P, b: P, width = s.line, extra: Partial<Stroke> = {}) => strokes.push({ d: pathOf([a, b]), width, ...extra });
+  const extraInk: Box[] = []; // arcs of chelating ligands and their labels, for the drawing's box
+  const firstStroke: number[] = []; // each bond's first stroke, for the depth
   for (const b of mol.bonds) {
+    firstStroke.push(strokes.length);
     const [i, j] = b.atoms, A = mol.atoms[i], B = mol.atoms[j];
     if (!A || !B || A.hidden || B.hidden) continue;
     const p = px(i), q = px(j), colour = b.colour ? { colour: b.colour } : {};
@@ -218,6 +244,25 @@ export function drawMolecule(mol: Molecule, s: Style, measure: Measure): Drawing
     const [a, c] = seg, d = sub(c, a), l = len(d);
     if (l < 1e-6) continue;
     const u = unit(d), n: P = [-u[1], u[0]];
+    if (b.inner) {
+      // A chelating ligand grouped (P^N): an arc from donor to donor, bulging away from the metal, its label beyond.
+      // It is laid through the donors' centres (wide enough to be seen between two labels) and starts where it leaves
+      // each donor's label.
+      const metal = nbrs[i].find((k) => k !== j && nbrs[j].includes(k)), full = len(sub(q, p)), un = unit(sub(q, p)), nn: P = [-un[1], un[0]];
+      const side = metal !== undefined && dot(nn, sub(px(metal), p)) > 0 ? -1 : 1, mid = mul(add(p, q), 0.5);
+      const ctrl = add(mid, mul(nn, side * full * 0.9)), apex = add(mid, mul(nn, side * full * 0.45));
+      const curve = (t: number): P => add(add(mul(p, (1 - t) * (1 - t)), mul(ctrl, 2 * t * (1 - t))), mul(q, t * t));
+      const near = (r: P, box: Box | undefined) => !!box && r[0] > box[0] - s.margin && r[0] < box[2] + s.margin && r[1] > box[1] - s.margin && r[1] < box[3] + s.margin;
+      const pts = Array.from({ length: 41 }, (_, k) => curve(k / 40)).filter((r) => !near(r, keyBox[i]) && !near(r, keyBox[j]));
+      if (pts.length > 1) strokes.push({ d: pathOf(pts), width: s.line, ...colour });
+      extraInk.push([apex[0], apex[1], apex[0], apex[1]]);
+      if (b.text) {
+        const runs = runsOf(b.text), tw = runWidth(runs), at = add(apex, mul(n, side * s.size * 0.75));
+        texts.push({ x: at[0] - tw / 2, y: at[1] + cap / 2, runs, size: s.size, ...colour });
+        extraInk.push([at[0] - tw / 2, at[1] - cap * 0.75, at[0] + tw / 2, at[1] + cap * 0.75]);
+      }
+      continue;
+    }
     if (b.type === HBOND) { line(a, c, s.line, { ...colour, dash: `${f2(s.line)} ${f2(s.line * 2.5)}` }); continue; }
     if (b.type === 1 && (b.stereo === 1 || b.display === "hollow")) {
       // A wedge: narrow at atoms[0], wide (a quarter of the spacing each side… a fifth of the bond) at atoms[1].
@@ -272,10 +317,13 @@ export function drawMolecule(mol: Molecule, s: Style, measure: Measure): Drawing
         if (s2) line(s2[0], s2[1], s.line, second);
         continue;
       }
+      main.add(strokes.length);
       line(a, c, width, b.display === "aromatic" ? second : plain.dash && b.type === 2 ? colour : colour);
-      // The second line inside: shortened at each unlabelled end, and clipped at a labelled one.
+      // The second line inside: shortened at each unlabelled end, and clipped at a labelled one; in a ring turned in
+      // space, in the ring's plane.
       const o = mul(n, gap * side), shortA = keyBox[i] ? 0 : 0.14, shortC = keyBox[j] ? 0 : 0.14;
-      const pa = add(add(p, o), mul(sub(q, p), shortA)), pc = add(add(q, o), mul(sub(q, p), -shortC));
+      const tilted = inPlane(b);
+      const pa = tilted?.[0] ?? add(add(p, o), mul(sub(q, p), shortA)), pc = tilted?.[1] ?? add(add(q, o), mul(sub(q, p), -shortC));
       const inner = clip(pa, pc, keyBox[i], keyBox[j], s.margin);
       if (inner) line(inner[0], inner[1], s.line, second);
       continue;
@@ -285,13 +333,21 @@ export function drawMolecule(mol: Molecule, s: Style, measure: Measure): Drawing
       for (const k of offs) { const o = mul(n, k), sg = clip(add(p, o), add(q, o), keyBox[i], keyBox[j], s.margin); if (sg) line(sg[0], sg[1], s.line, colour); }
       continue;
     }
+    main.add(strokes.length);
     line(a, c, width, plain);
+  }
+
+  if (s.depth) {
+    // The atom of each label text (the labels of chelating ligands, after them, have none).
+    const textAtom: number[] = [];
+    for (let k = 0; k < firstText.length; k++) for (let n = firstText[k]; n < (firstText[k + 1] ?? atomTexts); n++) textAtom[n] = k;
+    depthCue(mol, s, strokes, firstStroke, main, texts, textAtom);
   }
 
   // Boxes: each atom's ink, and the whole drawing's.
   const ink: Box[] = mol.atoms.map((_, i) => { const X = px(i); return labelBox[i] ?? [X[0], X[1], X[0], X[1]]; });
   const box: Box = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const b of ink) { box[0] = Math.min(box[0], b[0]); box[1] = Math.min(box[1], b[1]); box[2] = Math.max(box[2], b[2]); box[3] = Math.max(box[3], b[3]); }
+  for (const b of [...ink, ...extraInk]) { box[0] = Math.min(box[0], b[0]); box[1] = Math.min(box[1], b[1]); box[2] = Math.max(box[2], b[2]); box[3] = Math.max(box[3], b[3]); }
   for (const a of mol.arrows ?? []) for (const q of [a.from, a.to]) { box[0] = Math.min(box[0], q[0] * L); box[2] = Math.max(box[2], q[0] * L); box[1] = Math.min(box[1], -q[1] * L - 4); box[3] = Math.max(box[3], -q[1] * L + 4); }
   return { strokes, texts, box, ink, label: labelBox };
 }
@@ -339,3 +395,27 @@ export function drawArrow(a: Arrow, s: Style, k: number): Stroke[] {
 // Unused helpers kept typed for callers that turn points.
 export const rotatePoint = (q: P, c: P, degrees: number): P => add(c, rot(sub(q, c), (degrees * Math.PI) / 180));
 export type { Atom };
+
+// Depth: in each molecule that has it (turned in space, its atoms more than 0.3 bond lengths apart in z), a bond's own
+// line thicker the nearer it is to the viewer (up to three quarters of the bold width) and all its strokes paler the
+// farther away it is, and a label as pale as its atom. The second line of a double bond, the lines of a triple bond,
+// wedges and hashed wedges keep their width; they only grow paler.
+function depthCue(mol: Molecule, s: Style, strokes: Stroke[], firstStroke: number[], main: Set<number>, texts: TextItem[], textAtom: number[]) {
+  const near = new Array<number | undefined>(mol.atoms.length).fill(undefined);
+  for (const part of getMolecules(mol)) {
+    const zs = part.map((i) => mol.atoms[i].location[2] ?? 0), lo = Math.min(...zs), hi = Math.max(...zs);
+    if (hi - lo > 0.3) part.forEach((i, k) => { near[i] = (zs[k] - lo) / (hi - lo); });
+  }
+  const fade = (t: number) => Math.round((0.3 + 0.7 * t) * 100) / 100;
+  mol.bonds.forEach((b, k) => {
+    const [ti, tj] = b.atoms.map((i) => near[i]);
+    if (ti === undefined || tj === undefined) return;
+    const t = (ti + tj) / 2, end = firstStroke[k + 1] ?? strokes.length;
+    for (let n = firstStroke[k]; n < end; n++) {
+      const x = strokes[n];
+      if (main.has(n) && x.width === s.line && !b.stereo) x.width = Math.round((s.line + (s.bold * 0.75 - s.line) * t * t) * 100) / 100;
+      if (t < 1) x.opacity = fade(t);
+    }
+  });
+  texts.forEach((x, n) => { const t = near[textAtom[n]]; if (t !== undefined && t < 1) x.opacity = fade(t); });
+}

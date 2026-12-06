@@ -228,7 +228,7 @@ open enventory has an adapter like this for each editor it offers (VectorMol, Ma
 | `src/vecmol.css`, `src/theme.css` | The editor's look, its colours (light and dark), and the drawing sizes (ACS Document 1996) |
 | `src/templates.json` | The templates: aromatics, heterocycles, amino acids, organometallics, ligands (made by `scripts/templates.mjs`) |
 | `src/core/` | The engine: the drawing model (`model.ts`), editing (`edit.ts`), drawing (`draw.ts`), labels (`labels.ts`), rings (`rings.ts`), valence (`chem.ts`), 2D layout for Clean Up (`layout.ts`) |
-| `src/import/` | ChemDraw's CDXML (`cdxml.ts`, `xml.ts`) and BIOVIA Draw's SKC (`skc.ts`). Binary ChemDraw files (CDX) are not read: save them as CDXML, or copy and paste |
+| `src/import/` | ChemDraw's CDXML (`cdxml.ts`, `xml.ts`) and binary CDX (`cdx.ts`, read into the CDXML tree), BIOVIA Draw's SKC (`skc.ts`) |
 
 ## Where the code comes from
 

@@ -49,6 +49,11 @@ html, body { margin: 0; height: 100%; background: var(--surface); color: var(--i
 .tplpanel[hidden] { display: none; }
 .webfield { width: 150px; height: 26px; padding: 0 8px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--surface-raised); color: var(--ink); font: inherit; }
 .webfield:focus { outline: 2px solid var(--select-blue); outline-offset: 0; }
+/* Template preview: the template beside the pointer, and what a click would add, in light grey (main.ts). */
+.cursortpl { position: fixed; z-index: 12; width: 46px; height: 34px; pointer-events: none; color: var(--ink); opacity: 0.55; }
+.cursortpl svg { width: 100%; height: 100%; }
+#canvas .ghost { color: #94a3b8; opacity: 0.85; }
+.tplpanel.dragging { opacity: 0.3; pointer-events: none; }
 .webnote { margin: 0; color: var(--ink-muted); }
 .thumb .formula { font-family: Arial, Helvetica, sans-serif; color: #64748B; }
 .webpanel .thumb { height: 106px; }
@@ -134,6 +139,9 @@ line.unstorable { stroke-dasharray: none; stroke-opacity: 0.18; }
 .webwrap .webfield:focus { z-index: 6; width: 220px; cursor: text; box-shadow: var(--shadow-float); }
 .webwrap .webfield:focus::placeholder { color: var(--ink-muted); }
 .webwrap .webfield::-webkit-search-cancel-button { display: none; }
+/* Opened to the right where the window has no room on the left of the globe (main.ts); the globe stays where it is. */
+.webwrap.right svg { right: auto; left: 7px; }
+.webwrap.right .webfield { right: auto; left: 0; padding: 0 8px 0 27px; }
 @media (prefers-reduced-motion: reduce) { .webwrap .webfield { transition: none; } }
 /* In a narrow window (a small field in a lab journal) the toolbar packs tighter, so it stays on one row down to about
    700 px and the drawing keeps its height. */
@@ -154,3 +162,23 @@ line.unstorable { stroke-dasharray: none; stroke-opacity: 0.18; }
 
 /* The dashed joining guide of the arrow tool; an overlay, never a chemical bond. */
 .join-line { stroke: var(--select-blue); stroke-width: 1.5px; stroke-dasharray: 4 3; pointer-events: none; }
+/* The tool strip (setting toolStrip): the chosen tool's choices in a row along the top of the drawing. */
+.strip { box-sizing: border-box; position: absolute; top: 4px; z-index: 5; display: flex; flex-wrap: wrap; gap: 2px; max-width: calc(100% - 8px); padding: 3px; border: 1px solid var(--hairline);
+  border-radius: 8px; background: var(--surface-raised); box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
+.strip[hidden] { display: none; }
+.strip button { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.strip button:hover { background: var(--surface-sunken); }
+.strip button:focus-visible { outline: 2px solid var(--select-blue); outline-offset: 1px; }
+.strip button[aria-pressed="true"] { background: var(--surface-sunken); border-color: var(--select-blue); }
+.strip button:not(.pic) svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.strip button.pic { width: 46px; height: 40px; padding: 2px; }
+.strip button.pic svg { width: 100%; height: 100%; }
+/* Lines of one width whatever the molecule's size, so a large one is not drawn faint. */
+.strip button.pic svg path[stroke]:not([stroke="none"]) { vector-effect: non-scaling-stroke; stroke-width: 1.2px; }
+.strip.row { flex-wrap: nowrap; align-items: center; }
+.stripscroll { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.stripscroll::-webkit-scrollbar { display: none; }
+.stripscroll button { flex: none; font-family: Arial, Helvetica, sans-serif; }
+.strip button.stripmore { flex: none; min-width: 20px; padding: 0 4px; font-size: 18px; color: var(--ink-muted, var(--ink)); }
+.strip button.stripmore[hidden] { display: none; }
