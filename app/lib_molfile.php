@@ -874,6 +874,7 @@ function readMolfile($molfileStr,$paramHash=array()) {
 		// reduce repres_atoms to the ones in the group
 		$group["repres_atoms"]=arr_intersect($group["repres_atoms"]??array(),$group["atoms"]);
 		$molecule[GROUPS][$group_no]["repres_atoms"]=$group["repres_atoms"];
+		$molecule[GROUPS][$group_no]["atoms"]=$group["atoms"]; // for the picture (lib_draw_molecule.php prepareGroupDisplay)
 		
 		// calc middle of atoms
 		$repres_atoms_count=arrCount($group["repres_atoms"]);
@@ -913,7 +914,7 @@ function readMolfile($molfileStr,$paramHash=array()) {
 			if (in_array($atom_no,$group["repres_atoms"])) {
 				// show abbrev
 				if ($group[GROUP_TYPE]=="SUP") {
-					$molecule["atoms"][$atom_no][GROUP_TEXT]=$group[GROUP_TEXT];
+					$molecule["atoms"][$atom_no][GROUP_TEXT]=$group[GROUP_TEXT]??""; // the label on the first only
 					
 					// only one representing atom
 					unset($group[GROUP_TEXT]);

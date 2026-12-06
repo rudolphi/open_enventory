@@ -533,6 +533,93 @@ function applyDisplayBonds(& $molecule) {
 	}
 }
 
+// Superatoms (SUP) with more than one bond leaving them, as VectorMol 2 writes them; lib_molfile.php puts every atom
+// with such a bond onto the group's middle, the label on the first:
+// - a chelating ligand (two donors, not bonded to each other, on one metal: P^N): the donors stay where they are, the
+//   rest is hidden, an arc from donor to donor bulges away from the metal with the label beyond it (as VectorMol 2
+//   draws it, src/core/draw.ts);
+// - a pi ligand or any group whose bonds all go to one atom (an eta3 allyl as R): the label alone on the middle, one
+//   bond to that atom;
+// - a group in a chain (bonds to different atoms): the label on the middle with each bond to it, none between the
+//   group's own atoms.
+function prepareGroupDisplay(& $molecule) {
+	$extras=array();
+	$atoms=& $molecule["atoms"];
+	$bonds=& $molecule[BONDS];
+	foreach (($molecule[GROUPS]??array()) as $group) {
+		$rep=array_values(array_unique($group["repres_atoms"]??array()));
+		if (($group[GROUP_TYPE]??"")!="SUP" || ($group[EXPAND]??false) || count($rep)<2 || !is_array($group["atoms"]??null)) {
+			continue;
+		}
+		$in=array_flip($group["atoms"]);
+		$outside=array();
+		$between=array(); // bonds between the representing atoms
+		for ($k=0,$kMax=arrCount($bonds);$k<$kMax;$k++) {
+			$a1=$bonds[$k][ATOM1];
+			$a2=$bonds[$k][ATOM2];
+			if (isset($in[$a1])!=isset($in[$a2])) {
+				$outside[ isset($in[$a1])?$a2:$a1 ]=true;
+			}
+			elseif (isset($in[$a1]) && in_array($a1,$rep) && in_array($a2,$rep)) {
+				$between[]=$k;
+			}
+		}
+		$label="";
+		foreach ($rep as $i) {
+			if (!empty($atoms[$i][GROUP_TEXT])) {
+				$label=$atoms[$i][GROUP_TEXT];
+			}
+		}
+		if (count($outside)==1 && count($rep)==2 && !count($between)) { // a chelating ligand
+			$metal=key($outside);
+			foreach ($group["atoms"] as $i) {
+				$atoms[$i][HIDE]=true;
+			}
+			foreach ($rep as $i) {
+				$atoms[$i][HIDE]=false;
+				unset($atoms[$i][GROUP_TEXT],$atoms[$i]["t_x"],$atoms[$i]["t_y"]);
+			}
+			$p=array($atoms[$rep[0]]["x"],$atoms[$rep[0]]["y"]);
+			$q=array($atoms[$rep[1]]["x"],$atoms[$rep[1]]["y"]);
+			$full=hypot($q[0]-$p[0],$q[1]-$p[1]);
+			if ($full<1e-6) {
+				continue;
+			}
+			$nn=array(-($q[1]-$p[1])/$full,($q[0]-$p[0])/$full);
+			$m=array($atoms[$metal]["x"]+($atoms[$metal]["t_x"]??0),$atoms[$metal]["y"]+($atoms[$metal]["t_y"]??0));
+			$side=($nn[0]*($m[0]-$p[0])+$nn[1]*($m[1]-$p[1])>0)?-1:1;
+			$mid=array(($p[0]+$q[0])/2,($p[1]+$q[1])/2);
+			$ctrl=array($mid[0]+$nn[0]*$side*$full*0.9,$mid[1]+$nn[1]*$side*$full*0.9);
+			$extras[]=array("arc",$p,$ctrl,$q,0.16,0.84); // off the donors' symbols
+			if ($label!=="") {
+				$extras[]=array("text",$mid[0]+$nn[0]*$side*$full*0.75,$mid[1]+$nn[1]*$side*$full*0.75,$label);
+			}
+			continue;
+		}
+		foreach ($between as $k) {
+			$bonds[$k]["oe_hide"]=true;
+		}
+		if (count($outside)==1) { // all bonds to one atom: one label, one bond
+			$first=null;
+			foreach ($rep as $i) {
+				if (!empty($atoms[$i][GROUP_TEXT])) {
+					$first=$i;
+				}
+			}
+			if ($first===null) {
+				$first=$rep[0];
+			}
+			foreach ($rep as $i) {
+				if ($i!=$first) {
+					$atoms[$i][HIDE]=true;
+				}
+			}
+			$atoms[$first]["oe_group"]=true; // a plain bond to the metal (prepareComplexDisplay)
+		}
+	}
+	return $extras;
+}
+
 function prepareComplexDisplay(& $molecule) {
 	$extras=array();
 	$n=arrCount($molecule["atoms"]??null);
@@ -621,12 +708,15 @@ function prepareComplexDisplay(& $molecule) {
 			if ($order($k)!=0) {
 				continue;
 			}
-			if ($bonds[$k][ATOM1]==$m && !$isMetal[ $bonds[$k][ATOM2] ]) {
-				$ligBond[ $bonds[$k][ATOM2] ]=$k;
+			$other=($bonds[$k][ATOM1]==$m)?$bonds[$k][ATOM2]:(($bonds[$k][ATOM2]==$m)?$bonds[$k][ATOM1]:null);
+			if ($other===null || $isMetal[$other]) {
+				continue;
 			}
-			elseif ($bonds[$k][ATOM2]==$m && !$isMetal[ $bonds[$k][ATOM1] ]) {
-				$ligBond[ $bonds[$k][ATOM1] ]=$k;
+			if (($atoms[$other][HIDE]??false) || ($atoms[$other]["oe_group"]??false)) { // a superatom (prepareGroupDisplay)
+				$bonds[$k]["oe_plain"]=true;
+				continue;
 			}
+			$ligBond[$other]=$k;
 		}
 		list($mx,$my)=$xy($m);
 		$done=array();
@@ -740,10 +830,12 @@ function drawComplexExtras(& $im,$extras,$xm,$xb,$ym,$yb,$black,$scale,$format) 
 			list($x2,$y2)=$px($e[3],$e[4]);
 			drawSingleBond($im,$x1,$y1,$x2,$y2,$black,$scale,$format);
 		break;
-		case "arc": // quadratic curve from, control, to
+		case "arc": // quadratic curve from, control, to (and the part of it drawn, t from…to)
 			$prev=null;
+			$t0=$e[4]??0;
+			$t1=$e[5]??1;
 			for ($t=0;$t<=16;$t++) {
-				$u=$t/16;
+				$u=$t0+($t1-$t0)*$t/16;
 				$x=(1-$u)*(1-$u)*$e[1][0]+2*(1-$u)*$u*$e[2][0]+$u*$u*$e[3][0];
 				$y=(1-$u)*(1-$u)*$e[1][1]+2*(1-$u)*$u*$e[2][1]+$u*$u*$e[3][1];
 				$p=$px($x,$y);
@@ -752,6 +844,10 @@ function drawComplexExtras(& $im,$extras,$xm,$xb,$ym,$yb,$black,$scale,$format) 
 				}
 				$prev=$p;
 			}
+		break;
+		case "text": // a superatom's label, centred
+			list($x,$y)=$px($e[1],$e[2]);
+			drawTextWithBG($im,$x,$y,$e[3],$black,5,null,atom_font_scale,$format);
 		break;
 		case "ellipse": // centre, semi-axes, angle of the first axis
 			$prev=null;
@@ -812,7 +908,8 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 	renewBondsFromNeighbours($molecule);
 
 	transformMoleculeForDisplay($molecule);
-	$complexExtras=prepareComplexDisplay($molecule); // metal complexes from VectorMol 2, aromatic rings
+	$groupExtras=prepareGroupDisplay($molecule); // superatoms with more than one bond leaving them
+	$complexExtras=array_merge($groupExtras,prepareComplexDisplay($molecule)); // metal complexes from VectorMol 2, aromatic rings
 
 	$sup_px=round(4*atom_font_scale/font_scale); // super-/subscript offsets grow with the atom symbols
 	$sub_px=round(4*atom_font_scale/font_scale);
