@@ -1,2 +1,2 @@
-VectorMol 2 version 2.2.0
-built 2026-12-06 from commit 4dc5bd8 (release commit and tag v2.2.0 follow it)
+VectorMol 2 version 2.2.1
+built 2026-12-06 from commit 5533936 (release commit and tag v2.2.1 follow it)
