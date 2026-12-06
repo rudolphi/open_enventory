@@ -19,7 +19,7 @@ Von einfach nach aufwendig:
 
 ## Windows: eine Datei starten
 
-1. Die Setup-Datei herunterladen: unter [Releases](https://github.com/rudolphi/open_enventory/releases) beim neuesten Eintrag die Datei **`open-enventory-setup-<Version>.exe`** anklicken (unter *Assets*). Zurzeit: [open-enventory-setup-2026.12.06.exe](https://github.com/rudolphi/open_enventory/releases/download/rub-2026.12.06/open-enventory-setup-2026.12.06.exe), eine Testversion aus diesem Branch. Nicht *Code → Download ZIP*: das ist der Quelltext, kein Setup.
+1. Die Setup-Datei herunterladen: unter [Releases](https://github.com/rudolphi/open_enventory/releases) beim neuesten Eintrag die Datei **`open-enventory-setup-<Version>.exe`** anklicken (unter *Assets*). Zurzeit: [open-enventory-setup-2026.12.06.2.exe](https://github.com/rudolphi/open_enventory/releases/download/rub-2026.12.06.2/open-enventory-setup-2026.12.06.2.exe), eine Testversion aus diesem Branch. Nicht *Code → Download ZIP*: das ist der Quelltext, kein Setup.
 2. Die heruntergeladene Datei (im Ordner *Downloads*) doppelklicken. Windows SmartScreen warnt, weil das Setup nicht signiert ist: *Weitere Informationen → Trotzdem ausführen*.
 3. Dem Setup folgen (*Weiter*, *Installieren*). Am Ende ist *open enventory jetzt starten* angehakt: *Fertigstellen* klicken. Der Browser öffnet sich und führt durch die Einrichtung: das Passwort für den Verwalter festlegen (er heißt fest `root`), *Weiter*, im Kasten *Einrichtung* das eigene Benutzerkonto anlegen (oder die Datensicherung einer alten Installation einspielen; deren Benutzer kommen mit) und *Einrichtung abschließen*.
 
@@ -34,7 +34,7 @@ Daten (Datenbank, Einstellungen, Logs) liegen in `%LOCALAPPDATA%\open-enventory`
 
 ## macOS: ein Paket herunterladen und installieren
 
-1. Unter [Releases](https://github.com/rudolphi/open_enventory/releases) beim neuesten Eintrag die Datei **`open-enventory-<Version>.pkg`** herunterladen (unter *Assets*). Zurzeit: [open-enventory-2026.12.06.pkg](https://github.com/rudolphi/open_enventory/releases/download/rub-2026.12.06/open-enventory-2026.12.06.pkg), eine Testversion aus diesem Branch.
+1. Unter [Releases](https://github.com/rudolphi/open_enventory/releases) beim neuesten Eintrag die Datei **`open-enventory-<Version>.pkg`** herunterladen (unter *Assets*). Zurzeit: [open-enventory-2026.12.06.2.pkg](https://github.com/rudolphi/open_enventory/releases/download/rub-2026.12.06.2/open-enventory-2026.12.06.2.pkg), eine Testversion aus diesem Branch.
 2. Die Datei im Ordner *Downloads* mit der rechten Maustaste anklicken und *Öffnen* wählen (nötig, weil das Paket nicht von Apple signiert ist). Ab macOS 15 stattdessen: doppelklicken, die Warnung schließen, dann *Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen*.
 3. Dem Installationsprogramm folgen; es legt das Programm *open enventory* in *Programme* ab und fragt dafür nach Ihrem Passwort. Danach öffnet sich ein Terminal-Fenster mit der Einrichtung.
 4. Fehlt Docker Desktop, fragt die Einrichtung, ob sie es für diesen Mac (Apple Silicon oder Intel) von docker.com laden und installieren soll, etwa 600 MB; macOS fragt dabei noch einmal nach Ihrem Passwort. Mit der Installation akzeptiert man die [Lizenz von Docker Desktop](https://www.docker.com/legal/docker-subscription-service-agreement/) (kostenlos für Bildung, Forschung und kleine Firmen).
