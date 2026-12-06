@@ -7,7 +7,7 @@ import { isElementSymbol } from "./core/labels.ts";
 import { getKekuleBonds } from "./core/rings.ts";
 import { readMolfileV3000 } from "./v3000.ts";
 import { AROMATIC, HBOND, getBondOrder, QUADRUPLE, type Atom, type Molecule } from "./core/model.ts";
-import { expandResidues } from "./chemistry.ts";
+import { expandResidues, type Residue } from "./chemistry.ts";
 import { expandMultiples, readRepeats, sgroupLines, type ReadGroup } from "./brackets.ts";
 
 export type Att = { shortcuts: string; name: string };
@@ -100,8 +100,7 @@ export function readMol(text: string): Molecule {
     if (g.type !== "SUP" || !g.label || !g.atoms.length) continue;
     const ids = new Set(mol.atoms.flatMap((a, i) => (g.atoms.includes((a as Atom & { tag: number }).tag) ? [i] : [])));
     if (!ids.size) continue;
-    const keep = [...ids].find((i) => mol.bonds.some((b) => b.atoms.includes(i) && !ids.has(b.atoms[0] === i ? b.atoms[1] : b.atoms[0]))) ?? [...ids][0];
-    mol = E.createGroup(mol, keep, ids, g.label);
+    mol = E.contractSuperatom(mol, ids, g.label); // a chelating ligand (two bonds to one metal) as an arc, P^N
   }
   mol = { ...mol, atoms: mol.atoms.map(({ tag: _, ...a }: Atom & { tag?: number }) => a) };
   // π ligands back as bonds to their middles, their rings aromatic again as written; the complex as drawn (uncoordinate).
@@ -187,6 +186,16 @@ export function layoutReaction(reactants: Molecule[], products: Molecule[], agen
 // be written this way and stays as it is.)
 // Each bond to a ring atom is marked with its group (hapto), so coordinate() knows the ring or chain it belongs to.
 type HaptoBond = Molecule["bonds"][number] & { hapto?: number };
+// Residues drawn out, then η points made bonds (haptoBonds): so a π ligand grouped as a residue (an η3 allyl as R,
+// E.createGroup) is written as its atoms bonded to the metal, not as its point. The residues' atoms are numbered again
+// without the points; a residue attached by its point is attached by the point's first atom.
+function expandedWithHapto(drawn: Molecule): { mol: Molecule; residues: Residue[] } {
+  const e = expandResidues(drawn), gone = e.mol.atoms.flatMap((a, i) => (a.centre && !a.centre.variable ? [i] : []));
+  if (!gone.length) return e;
+  const set = new Set(gone), map = (i: number) => i - gone.filter((g) => g < i).length;
+  const residues = e.residues.map((r) => ({ ...r, atoms: r.atoms.filter((i) => !set.has(i)).map(map), attach: map(set.has(r.attach) ? e.mol.atoms[r.attach].centre!.atoms[0] : r.attach) })).filter((r) => r.atoms.length);
+  return { mol: haptoBonds(e.mol), residues };
+}
 function haptoBonds(m: Molecule): Molecule {
   const centres = new Set(m.atoms.flatMap((a, i) => (a.centre && !a.centre.variable ? [i] : [])));
   if (!centres.size) return m;
@@ -387,7 +396,7 @@ function uncoordinate(m: Molecule): Molecule {
 }
 // A drawing's structures as a V2000 molfile. Residues are drawn out as atoms and listed as superatom S-groups.
 export function writeMol(drawn: Molecule, title = ""): string {
-  const expanded = expandResidues(haptoBonds(drawn)), residues = expanded.residues, { mol, multiples } = expandMultiples(coordinate(expanded.mol));
+  const expanded = expandedWithHapto(drawn), residues = expanded.residues, { mol, multiples } = expandMultiples(coordinate(expanded.mol));
   const keep = mol.bonds.filter((b) => b.type !== HBOND);
   if (mol.atoms.length > 999 || keep.length > 999) throw new Error("A V2000 molfile holds at most 999 atoms and 999 bonds.");
   const out = [title.slice(0, 80), "  VectorMol2", "", `${pad(mol.atoms.length)}${pad(keep.length)}  0  0  0  0  0  0  0  0999 V2000`];
@@ -456,7 +465,7 @@ const v30 = (line: string): string[] => {
   return out;
 };
 function ctabV3000(drawn: Molecule): string[] | undefined {
-  const expanded = expandResidues(haptoBonds(drawn)), residues = expanded.residues;
+  const expanded = expandedWithHapto(drawn), residues = expanded.residues;
   const { mol, multiples } = expandMultiples(coordinate(expanded.mol, "any", true));
   const coord = (v: number) => (Math.abs(v * ANGSTROM) < 5e-5 ? 0 : v * ANGSTROM).toFixed(4);
   if (sgroupLines(mol, multiples, 1, () => undefined, coord).types.length) return undefined;

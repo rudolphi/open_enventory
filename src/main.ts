@@ -10,18 +10,21 @@
 import "./theme.css"; // before style.ts, which reads the drawing sizes when it loads
 import "./vecmol.css";
 import { measure, STYLE } from "./style.ts";
-import { cleanUp, JOIN, labelGroup, smilesMol, withoutHydrogens } from "./chemistry.ts";
+import { arrangeMetal } from "./complex.ts";
+import { cleanUp, expandResidues, JOIN, labelGroup, smilesMol, withoutHydrogens } from "./chemistry.ts";
 import { allylArc, dienePairs, isRxn, oddChain, readMol, readRxn, readSdf, writeMol, writeMolV3000, writeRxn, writeRxnV3000, type AttAtom, type RxnStep } from "./mdl.ts";
 import { search as webSearch, suggest as webSuggest } from "./web.ts";
 import { productOf, byproductOf, faceReactants, orientProductForReactants, matchReactionDirections, reactsTowards, reactionStep, decided as reactionDecided, ready as reactionReady, type Marks } from "./react.ts";
 import { infoDialog } from "./info.ts";
 import { AROMATIC, HBOND, isBracket, type Arrow, type Caption, type Molecule, type Shape } from "./core/model.ts";
-import { drawArrow, drawMolecule, type Drawing, type Stroke } from "./core/draw.ts";
+import { drawArrow, drawMolecule, type Drawing, type Stroke, type TextItem } from "./core/draw.ts";
 import { bracketAround, bracketPaths, enclosed, isRepeat, labelAt as bracketLabelAt, moveBracket, nearBrackets, polymerOf, repeatLabel, repeats } from "./brackets.ts";
 import * as E from "./core/edit.ts";
 import { clean3d } from "./core/layout3d.ts";
 import { readCDXML } from "./import/cdxml.ts";
 import { skcToCdxml } from "./import/skc.ts";
+import { cdxTree, isCdx } from "./import/cdx.ts";
+import { frameToScreen, inPlane } from "./core/plane.ts";
 import { ABBREVIATIONS, isElementSymbol, isQueryLabel } from "./core/labels.ts";
 import { getKekuleBonds, findRings } from "./core/rings.ts";
 
@@ -30,7 +33,7 @@ type BondSpec = E.BondType;
 type Tool =
   | { kind: "select" } | { kind: "erase" } | { kind: "arrow"; marking?: boolean } | { kind: "plus" }
   | { kind: "bond"; spec: BondSpec; end?: string; any?: boolean } | { kind: "chain" } | { kind: "ring"; n: number; aromatic: boolean }
-  | { kind: "element"; label: string } | { kind: "charge"; d: number } | { kind: "radical" } | { kind: "bracket" } | { kind: "hapto" } | { kind: "template"; mol: Molecule } | { kind: "hotspot" };
+  | { kind: "element"; label: string } | { kind: "charge"; d: number } | { kind: "radical" } | { kind: "bracket" } | { kind: "hapto" } | { kind: "template"; mol: Molecule } | { kind: "hotspot" } | { kind: "group" } | { kind: "ungroup" };
 
 const params = new URLSearchParams(location.search);
 // Language: English unless the page is asked for German (lang=de, as the lab journal passes its own language). Other
@@ -61,8 +64,13 @@ const SETTINGS_KEY = "vectormol2.settings";
 // does): without it the editor hands on V2000 only, whatever was chosen, and the V3000 choice is greyed out (the
 // Sciformation ELN reads V2000 only). ?format=v2000 or v3000 (a host that fixes it; v3000 switches V3000 on) decides
 // instead, and the setting is then shown, not chosen.
-const settings: { colourAtoms: boolean; lasso: boolean; showHelpOnStartup: boolean; bond: number; mark: number; ring: number; mdlFormat: "v2000" | "v3000" } =
-  { colourAtoms: true, lasso: false, showHelpOnStartup: true, bond: 0, mark: 0, ring: 0, mdlFormat: "v3000" };
+// templatePreview: the chosen template small beside the pointer, and over an atom or bond what a click on it would add
+// (templates and rings), in light grey. expandR: every residue (OMe, a group made with Group, a chelating ligand) handed on
+// drawn out, without its label (handOn); off, Return turns a typed residue into its label, draws it out, and back (labelBox).
+// toolStrip: the chosen tool's choices (bonds, rings, the last templates) in a row along the top of the drawing (showStrip). depth: molecules turned in space drawn with depth (draw.ts Style.depth).
+const settings: { colourAtoms: boolean; lasso: boolean; showHelpOnStartup: boolean; bond: number; mark: number; ring: number; mdlFormat: "v2000" | "v3000";
+  templatePreview: boolean; expandR: boolean; depth: boolean; toolStrip: boolean } =
+  { colourAtoms: true, lasso: false, showHelpOnStartup: true, bond: 0, mark: 0, ring: 0, mdlFormat: "v3000", templatePreview: true, expandR: true, depth: false, toolStrip: false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")); } catch { /* no storage: defaults */ }
 if (settings.mdlFormat !== "v2000") settings.mdlFormat = "v3000";
 const hostFormat = ((f) => (f === "v2000" || f === "v3000" ? f : undefined))(params.get("format")?.toLowerCase());
@@ -359,6 +367,12 @@ function cleanStructures(m: Molecule): Molecule {
     const d = pts.reduce((sum, i) => [sum[0] + (to.get(i)![0] - atomPos(out, i)[0]) / pts.length, sum[1] + (to.get(i)![1] - atomPos(out, i)[1]) / pts.length] as P, [0, 0] as P);
     res = E.translateAtoms(res, new Set(f), d);
     res = { ...res, atoms: res.atoms.map((a, i) => (to.has(i) ? { ...a, location: [to.get(i)![0], to.get(i)![1], depthOf(res, a.centre!.atoms)] as [number, number, number] } : a)) };
+    // A metal with one π ligand: put at its realistic distance, its other ligands round it (complex.ts).
+    const fixed = pts.filter((i) => !out.atoms[i].centre!.variable);
+    if (fixed.length === 1) {
+      const nb = res.bonds.filter((b) => b.atoms.includes(fixed[0])).map((b) => (b.atoms[0] === fixed[0] ? b.atoms[1] : b.atoms[0]));
+      if (nb.length === 1 && E.isMetal(res.atoms[nb[0]]) && !(res.atoms[nb[0]].location[2] ?? 0)) res = arrangeMetal(res, nb[0], fixed[0]) ?? res;
+    }
   }
   return res;
 }
@@ -452,9 +466,9 @@ function fromSmiles(text: string): Molecule | undefined {
 function readBytes(name: string, bytes: Uint8Array): Molecule {
   if (bytes.length > MAX_FILE) throw new Error(T("The file is too large.", "Die Datei ist zu groß."));
   const ext = name.toLowerCase().split(".").pop();
-  // A binary ChemDraw file (CDX) is not read: CDXML, or copy and paste, bring the drawing over.
-  if (ext === "cdx" || (bytes[0] === 0x56 && bytes[1] === 0x6a && bytes[2] === 0x43 && bytes[3] === 0x44))
-    throw new Error(T("VectorMol 2 reads ChemDraw drawings as CDXML: in ChemDraw save as CDXML, or copy and paste the structure.", "VectorMol 2 liest ChemDraw-Zeichnungen als CDXML: in ChemDraw als CDXML speichern, oder die Struktur kopieren und einfügen."))
+  // A binary ChemDraw file (CDX), read into the tree its CDXML would give.
+  if (isCdx(bytes)) return E.normaliseMolecule(readCDXML(cdxTree(bytes)));
+  if (ext === "cdx") throw new Error(T("This file is damaged or is not a ChemDraw drawing.", "Diese Datei ist beschädigt oder keine ChemDraw-Zeichnung."));
   if (ext === "skc" || (bytes[0] === 1 && bytes[1] === 3 && bytes[2] === 0)) return E.normaliseMolecule(readCDXML(skcToCdxml(bytes)));
   return readText(new TextDecoder().decode(bytes));
 }
@@ -774,6 +788,7 @@ function draw() {
     for (const i of list) if (m.atoms[i]) el("circle", { class: cls, cx: m.atoms[i].location[0] * L, cy: -m.atoms[i].location[1] * L, r: L * 0.36 }, g);
   for (const i of unreadable(m)) el("circle", { class: "unreadable", cx: m.atoms[i].location[0] * L, cy: -m.atoms[i].location[1] * L, r: L * 0.42 }, g);
   paint(coloured(m), g);
+  ghost(g);
   const handle = !press?.moving ? rotationHandle(m) : undefined;
   if (handle) {
     // A circular arrow at a fixed screen size, joined to the selection by a short line.
@@ -805,21 +820,22 @@ function draw() {
 // A drawing's ink into g: strokes (bonds, wedges, arrows), atom labels with their sub- and superscripts, and text.
 function stroke(x: Stroke, g: Element) {
   const ink = x.colour && COLOUR.test(x.colour) ? x.colour : "currentColor";
-  el("path", { d: x.d, ...(x.fill ? { fill: ink, stroke: x.width ? ink : "none", "stroke-width": x.width } : { fill: "none", stroke: ink, "stroke-width": x.width, "stroke-linecap": "round", "stroke-linejoin": "round" }), ...(x.dash ? { "stroke-dasharray": x.dash, "stroke-linecap": "butt" } : {}) }, g);
+  el("path", { d: x.d, ...(x.fill ? { fill: ink, stroke: x.width ? ink : "none", "stroke-width": x.width } : { fill: "none", stroke: ink, "stroke-width": x.width, "stroke-linecap": "round", "stroke-linejoin": "round" }), ...(x.opacity !== undefined ? { opacity: x.opacity } : {}), ...(x.dash ? { "stroke-dasharray": x.dash, "stroke-linecap": "butt" } : {}) }, g);
+}
+function label(t: TextItem, g: Element) {
+  const node = el("text", { x: t.x.toFixed(2), y: t.y.toFixed(2), "font-family": STYLE.font, "font-size": t.size, fill: t.colour && COLOUR.test(t.colour) ? t.colour : "currentColor", ...(t.opacity !== undefined ? { opacity: t.opacity } : {}) }, g);
+  // Subscripts drop by a third of the size, superscripts rise by two fifths; each run moves back after itself.
+  let shift = 0;
+  for (const r of t.runs) {
+    const want = r.shift === "sub" ? t.size * 0.3 : r.shift === "super" ? -t.size * 0.4 : 0;
+    el("tspan", { dy: (want - shift).toFixed(2), ...(r.shift ? { "font-size": (t.size * 0.72).toFixed(2) } : {}) }, node, r.text);
+    shift = want;
+  }
 }
 function paint(m: Molecule, g: Element): Drawing {
-  const d = drawMolecule(m, STYLE, measure);
+  const d = drawMolecule(m, settings.depth ? { ...STYLE, depth: true } : STYLE, measure);
   for (const x of d.strokes) stroke(x, g);
-  for (const t of d.texts) {
-    const node = el("text", { x: t.x.toFixed(2), y: t.y.toFixed(2), "font-family": STYLE.font, "font-size": t.size, fill: t.colour && COLOUR.test(t.colour) ? t.colour : "currentColor" }, g);
-    // Subscripts drop by a third of the size, superscripts rise by two fifths; each run moves back after itself.
-    let shift = 0;
-    for (const r of t.runs) {
-      const want = r.shift === "sub" ? t.size * 0.3 : r.shift === "super" ? -t.size * 0.4 : 0;
-      el("tspan", { dy: (want - shift).toFixed(2), ...(r.shift ? { "font-size": (t.size * 0.72).toFixed(2) } : {}) }, node, r.text);
-      shift = want;
-    }
-  }
+  for (const t of d.texts) label(t, g);
   // Each arrow one path where it is all filled (a reaction arrow: shaft and head), else stroke by stroke.
   for (const a of m.arrows ?? []) {
     const parts = drawArrow(a, STYLE, L);
@@ -846,6 +862,55 @@ function paint(m: Molecule, g: Element): Drawing {
   }
   return d;
 }
+// ---- Template preview (settings.templatePreview) ----
+// Over an atom or bond with a template or ring chosen, or with a template dragged from the panel, what a click (or the
+// drop) would add, in light grey: drawn from the very change the click makes (E.attachTemplate, E.insertRing), of which
+// only the new bonds and atoms are shown. A dragged template shows over empty space too, where it would land.
+let dragged: Molecule | undefined; // the template being dragged from the panel
+function placed(at: { atom?: number; bond?: number; point?: P }): Molecule | undefined {
+  const t = dragged ?? (tool.kind === "template" ? tool.mol : undefined);
+  if (t) return at.point && !dragged ? undefined : inPlane(doc, at, (d) => E.attachTemplate(d, t, at));
+  if (tool.kind === "ring" && !at.point) { const r = tool; return inPlane(doc, at, (d) => E.insertRing(d, r.n, r.aromatic, at)); }
+  return undefined;
+}
+function ghost(g: Element) {
+  if (!settings.templatePreview || preview || press || readOnly) return;
+  const at = hover.atom !== undefined ? { atom: hover.atom } : hover.bond !== undefined ? { bond: hover.bond } : dragged ? { point: pointer } : undefined;
+  let after: Molecule | undefined;
+  try { after = at && placed(at); } catch { return; }
+  if (!after || after === doc) return;
+  // The new bonds, with their atoms; atoms that were there already keep their place, and their labels are not drawn again.
+  const newBonds = after.bonds.slice(doc.bonds.length), keep = new Map<number, number>(), atoms: Molecule["atoms"] = [];
+  const take = (i: number) => { if (!keep.has(i)) { keep.set(i, atoms.length); atoms.push(after!.atoms[i]); } return keep.get(i)!; };
+  for (let i = doc.atoms.length; i < after.atoms.length; i++) take(i);
+  const bonds = newBonds.map((b) => ({ ...b, atoms: [take(b.atoms[0]), take(b.atoms[1])] as [number, number] }));
+  if (!bonds.length && atoms.length === 0) return;
+  const old = [...keep].filter(([i]) => i < doc.atoms.length).map(([, k]) => k);
+  const d = drawMolecule({ atoms, bonds }, STYLE, measure), boxes = old.flatMap((k) => (d.label[k] ? [d.label[k]!] : []));
+  const layer = el("g", { class: "ghost" }, g);
+  for (const x of d.strokes) stroke(x, layer);
+  for (const t of d.texts) if (!boxes.some((b) => t.x >= b[0] - 2 && t.x <= b[2] + 2 && t.y >= b[1] - 2 && t.y <= b[3] + 4)) label(t, layer);
+}
+// The chosen template small beside the pointer, while the pointer is over the drawing.
+const cursorTemplate = document.body.appendChild(Object.assign(document.createElement("div"), { className: "cursortpl", hidden: true }));
+let cursorTemplateOf: Molecule | undefined;
+function showCursorTemplate(e?: MouseEvent) {
+  const mol = settings.templatePreview && tool.kind === "template" && !readOnly ? tool.mol : undefined;
+  if (!mol || !e) { cursorTemplate.hidden = true; return; }
+  if (cursorTemplateOf !== mol) {
+    cursorTemplateOf = mol;
+    const s = document.createElementNS(NS, "svg");
+    s.setAttribute("aria-hidden", "true");
+    const [x0, y0, x1, y1] = paint(mol, s).box, pad = 4;
+    s.setAttribute("viewBox", `${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`);
+    cursorTemplate.replaceChildren(s);
+  }
+  cursorTemplate.style.left = `${e.clientX + 14}px`;
+  cursorTemplate.style.top = `${e.clientY + 14}px`;
+  cursorTemplate.hidden = false;
+}
+svg.addEventListener("pointerleave", () => { cursorTemplate.hidden = true; });
+
 // Zoom by f about the middle of the view.
 function zoomBy(f: number) {
   const r = svg.getBoundingClientRect(), zoom = Math.max(0.2, Math.min(8, view.zoom * f)), cx = view.x + r.width / view.zoom / 2, cy = view.y + r.height / view.zoom / 2;
@@ -941,6 +1006,7 @@ svg.addEventListener("contextmenu", (e) => e.preventDefault());
 svg.addEventListener("pointermove", (e) => {
   const p = toDoc(e);
   pointer = p;
+  showCursorTemplate(e);
   if (!press) {
     const atom = E.getAtomAt(doc, p, 0.3), bond = atom === undefined ? E.getBondAt(doc, p, 0.2) : undefined, item = atom === undefined && bond === undefined ? itemAt(doc, p) : undefined;
     // The end of the bond just drawn keeps the typing (and its mark) while the pointer is over nothing or over it; over
@@ -982,11 +1048,21 @@ svg.addEventListener("pointermove", (e) => {
   }
   const from: P = press.atom !== undefined ? atomPos(doc, press.atom) : press.p;
   switch (tool.kind) {
-    case "bond": press.end = bondEnd(doc, from, p, press.atom); preview = E.drawBond(doc, press.atom ?? press.p, press.end, tool.spec); break;
-    case "chain": preview = E.drawChain(doc, press.atom ?? press.p, p).mol; break;
+    case "bond": {
+      // From an atom of a structure turned in space, in the plane there (core/plane.ts); press.end stays on the screen.
+      const spec = tool.spec, start = press.atom, pr = press;
+      if (start === undefined) { pr.end = bondEnd(doc, from, p, start); preview = E.drawBond(doc, pr.p, pr.end, spec); break; }
+      preview = inPlane(doc, { atom: start }, (d, map, f) => { const end = bondEnd(d, atomPos(d, start), map(p), start); pr.end = f ? frameToScreen(f, end) : end; return E.drawBond(d, start, end, spec); });
+      break;
+    }
+    case "chain": { const start = press.atom; preview = start === undefined ? E.drawChain(doc, press.p, p).mol : inPlane(doc, { atom: start }, (d, map) => E.drawChain(d, start, map(p)).mol); break; }
     case "bracket": band = [press.p, p]; break; // the brackets' box, drawn as they will be
     case "hapto": preview = haptoFrom(doc, press.p, p)?.mol; break; // the η bond as it will be
-    case "ring": preview = E.insertRing(doc, tool.n, tool.aromatic, { ...(press.atom !== undefined ? { atom: press.atom } : {}), along: [from, bondEnd(doc, from, p, press.atom)] }); break;
+    case "ring": {
+      const t = tool, start = press.atom;
+      preview = inPlane(doc, start !== undefined ? { atom: start } : { point: press.p }, (d, map) => { const a = start !== undefined ? atomPos(d, start) : from; return E.insertRing(d, t.n, t.aromatic, { ...(start !== undefined ? { atom: start } : {}), along: [a, bondEnd(d, a, map(p), start)] }); });
+      break;
+    }
     case "arrow": {
       if (tool.marking) return; // marking mode: a drag draws no second arrow
       const a = Math.round(Math.atan2(p[1] - press.p[1], p[0] - press.p[0]) / SNAP) * SNAP, l = Math.max(1, dist(p, press.p));
@@ -1038,6 +1114,16 @@ svg.addEventListener("pointermove", (e) => {
         items = new Set([...base.items, ...got.items]);
       }
       break;
+    case "group":
+    case "ungroup": {
+      // The Group (Ungroup) tool: a lasso round the atoms of the group (or a ligand's backbone); released, they are grouped.
+      lasso ??= [press.p];
+      if (dist(lasso[lasso.length - 1], p) * view.zoom * L > 3) lasso.push(p);
+      const poly = lasso;
+      selection = new Set(within(doc, (q) => poly.length > 2 && inPolygon(q, poly)).atoms);
+      items = new Set();
+      break;
+    }
     case "erase": band = [press.p, p]; break; // the Erase tool's box: all in it goes on release
     default: return;
   }
@@ -1051,6 +1137,20 @@ svg.addEventListener("pointerup", (e) => {
   if (!pr || pr.pan) return;
   if (pr.grip) { if (preview) commit(preview, true); else draw(); return; }
   if (pr.rotate) { svg.style.cursor = ""; say(""); if (preview) commit(respaced(preview), true); else draw(); return; }
+  // The Group tool: the atoms in the lasso grouped (a superatom, or a chelating ligand); a click alone does nothing.
+  if (tool.kind === "group") {
+    if (!pr.moved) return draw();
+    if ([...selection].filter((i) => doc.atoms[i]).length < 2) { selection.clear(); say(T("Draw the lasso round at least two atoms.", "Das Lasso um mindestens zwei Atome ziehen.")); return draw(); }
+    draw();
+    return groupSelection();
+  }
+  // The Ungroup tool: a click on a group, chelating ligand or bracket (highlighted under the pointer), or a lasso round
+  // them, ungroups it.
+  if (tool.kind === "ungroup") {
+    if (pr.moved && !selection.size) return draw();
+    draw();
+    return ungroup();
+  }
   // The η tool: a bond from the metal to the middle of the π system it was dragged to (or clicked with the atoms selected).
   if (tool.kind === "hapto") {
     const r = haptoFrom(doc, pr.p, toDoc(e));
@@ -1228,6 +1328,7 @@ function transferable(m: Molecule): string {
 }
 // The structure in the lab journal's format (handOnFormat); V3000 that cannot be written (polymer brackets) as V2000.
 function handOn(m: Molecule): string {
+  if (settings.expandR) m = expandResidues(m).mol; // drawn out, so the file has no labels (superatoms)
   if (handOnFormat() === "v3000") {
     const out = isReaction(m) ? writeRxnV3000(m, stepsOf(m)[0]) : writeMolV3000(m);
     if (out) return out;
@@ -1240,8 +1341,116 @@ function refuse_silently(msg: string): never {
   throw new Error(msg);
 }
 
+// The residue just typed with Always expand R off (labelBox), or a group Return was pressed on (groupToggleAt): the next
+// Return draws it out, the one after makes it its label again, and so on, while nothing else is changed. set: its atoms
+// while drawn out. bridge: a chelating ligand (an arc between its donors, E.createBridge), group: its atoms drawn out.
+let residueToggle: { doc: Molecule; atom: number; text: string; set?: Set<number>; bridge?: { donors: [number, number]; group?: Set<number> } } | undefined;
+function toggleResidue() {
+  const r = residueToggle!, a = doc.atoms[r.atom];
+  if (r.bridge) {
+    const [d0, d1] = r.bridge.donors, name = r.text || T("The chelating ligand", "Der Chelatligand");
+    if (r.bridge.group) {
+      commit(E.createBridge(doc, r.bridge.donors, r.bridge.group, r.text));
+      residueToggle = { doc, atom: d0, text: r.text, bridge: { donors: r.bridge.donors } };
+      return say(T(`${name} as its arc: Return draws it out.`, `${name} als Bogen: Return schreibt ihn aus.`));
+    }
+    const k = doc.bonds.findIndex((b) => b.inner && b.atoms.includes(d0) && b.atoms.includes(d1)), inner = doc.bonds[k]?.inner;
+    if (!inner) { residueToggle = undefined; return; }
+    const base = doc.atoms.length, [p0, p1] = doc.bonds[k].atoms;
+    commit(E.expandBridge(doc, k));
+    residueToggle = { doc, atom: d0, text: r.text, bridge: { donors: [p0, p1], group: new Set([p0, p1, ...Array.from({ length: inner.atoms.length - 2 }, (_, n) => base + n)]) } };
+    return say(T(`${name} drawn out: Return makes it the arc again.`, `${name} ausgeschrieben: Return macht ihn wieder zum Bogen.`));
+  }
+  if (r.set) {
+    commit(E.createGroup(doc, r.atom, r.set, r.text));
+    residueToggle = { doc, atom: r.atom, text: r.text };
+    return say(T(`${r.text} as its label: Return draws it out.`, `${r.text} als Kürzel: Return schreibt es aus.`));
+  }
+  const frag = a?.inner ?? labelGroup(r.text);
+  if (!a || !frag || frag.atoms.length < 2) { residueToggle = undefined; return; }
+  const base = doc.atoms.length;
+  commit(a.inner ? E.expandGroup(doc, r.atom, frag, E.LAID) : E.expandGroup(doc, r.atom, frag, JOIN));
+  residueToggle = { doc, atom: r.atom, text: r.text, set: new Set([r.atom, ...Array.from({ length: frag.atoms.length - 1 }, (_, k) => base + k)]) };
+  say(T(`${r.text} drawn out: Return makes it the label again.`, `${r.text} ausgeschrieben: Return macht es wieder zum Kürzel.`));
+}
+
+// With Always expand R off, Return on a group (under the pointer, or the one atom or arc selected): an R, MeNAP or OMe drawn as its label, or a
+// chelating ligand drawn as its arc, is drawn out; the next Return makes it the label again (toggleResidue). True if
+// there was one.
+function groupToggleAt(): boolean {
+  const sel = [...selection].filter((i) => doc.atoms[i]);
+  const i = hover.atom ?? (sel.length === 1 ? sel[0] : undefined), a = i !== undefined ? doc.atoms[i] : undefined;
+  if (i !== undefined && a?.text && ((a.inner ?? labelGroup(a.text))?.atoms.length ?? 0) > 1) {
+    residueToggle = { doc, atom: i, text: a.text };
+    toggleResidue();
+    return true;
+  }
+  const k = hover.bond ?? (sel.length === 2 ? doc.bonds.findIndex((b) => b.inner && sel.includes(b.atoms[0]) && sel.includes(b.atoms[1])) : -1);
+  const b = k !== undefined && k >= 0 ? doc.bonds[k] : undefined;
+  if (!b?.inner) return false;
+  residueToggle = { doc, atom: b.atoms[0], text: b.text ?? "", bridge: { donors: [b.atoms[0], b.atoms[1]] } };
+  toggleResidue();
+  return true;
+}
+
 // Typing at an atom (double-click it, or Return over it), as in ChemDraw: Return sets the label, Escape leaves it.
 const stage = document.getElementById("stage")!;
+// The tool strip (setting toolStrip): the chosen tool's choices (all bonds, all rings, the charges, box or lasso; the
+// templates chosen last) in a row along the top of the drawing, from its left edge, so one click takes another.
+// Each source: its toolbar button, whether the tool is one of it, and its choices.
+type StripItem = { label: string; icon?: string; glyph?: string; picture?: SVGSVGElement; colour?: string; checked: boolean; run: () => void };
+// one: shown with a single choice too (the templates: the last one, to take again); a tool's strip needs two.
+// row: one row across the window, scrolled with its arrows or the wheel (the rings with the arenes and heteroarenes).
+const stripSources: { b: HTMLButtonElement; is: (t: Tool) => boolean; items: () => StripItem[]; one?: boolean; row?: boolean }[] = [];
+const strip = Object.assign(document.createElement("div"), { className: "strip", hidden: true });
+strip.setAttribute("role", "toolbar");
+stage.appendChild(strip);
+// row: one row across the window from its left edge, the rest reached with its arrows or the wheel (the atom field's
+// atoms and groups).
+let shownStrip: HTMLElement | undefined; // whose strip is shown
+function showStrip(own?: { b: HTMLElement; items: () => StripItem[]; row?: boolean; one?: boolean }) {
+  const src = own ?? (settings.toolStrip ? stripSources.find((x) => x.is(tool)) : undefined), list = src?.items() ?? [];
+  if (!src || list.length < (src.one ? 1 : 2)) { strip.hidden = true; shownStrip = undefined; return; }
+  const row = !!src.row, was = shownStrip === src.b ? strip.querySelector<HTMLElement>(".stripscroll")?.scrollLeft ?? 0 : 0;
+  shownStrip = src.b;
+  strip.classList.toggle("row", row);
+  strip.classList.toggle("field", !!own?.b.classList.contains("elfield")); // the atom field's row: it goes again with a click in the drawing
+  strip.setAttribute("aria-label", src.b.getAttribute("aria-label") ?? "");
+  const buttons = list.map((c) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", title: c.label });
+    b.setAttribute("aria-label", c.label);
+    b.setAttribute("aria-pressed", String(c.checked));
+    if (c.picture) { b.classList.add("pic"); b.append(c.picture); }
+    else if (c.icon) b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${c.icon}</svg>`; // our own constant markup
+    else b.textContent = c.glyph ?? c.label;
+    if (c.colour) b.style.color = c.colour;
+    b.addEventListener("click", () => { c.run(); svg.focus(); });
+    return b;
+  });
+  if (row) {
+    // A row longer than the window: arrows at its ends (each only while there is more that way) move it by nearly its
+    // width, and the wheel moves it left and right.
+    const scroller = Object.assign(document.createElement("div"), { className: "stripscroll" });
+    scroller.append(...buttons);
+    const arrow = (by: 1 | -1) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "stripmore", textContent: by < 0 ? "‹" : "›" });
+      b.setAttribute("aria-label", by < 0 ? T("Further left", "Weiter links") : T("Further right", "Weiter rechts"));
+      b.addEventListener("click", () => scroller.scrollBy({ left: Math.max(40, scroller.clientWidth - 48) * by, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+      return b;
+    };
+    const back = arrow(-1), on = arrow(1);
+    const look = () => { back.hidden = scroller.scrollLeft <= 1; on.hidden = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1; };
+    scroller.addEventListener("scroll", look);
+    scroller.addEventListener("wheel", (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); scroller.scrollLeft += e.deltaY; } }, { passive: false });
+    strip.replaceChildren(back, scroller, on);
+    scroller.scrollLeft = was; // the same row again (a choice in it taken): where it was
+    requestAnimationFrame(look);
+  } else strip.replaceChildren(...buttons);
+  strip.hidden = false;
+  // Every strip starts at the window's left edge; the atom field's row runs across it.
+  strip.style.maxWidth = `${stage.clientWidth - 8}px`;
+  strip.style.left = "4px";
+}
 function labelBox(i: number, typedFirst?: string, fresh = false) {
   const a = doc.atoms[i];
   if (!a) return;
@@ -1260,7 +1469,17 @@ function labelBox(i: number, typedFirst?: string, fresh = false) {
     svg.focus();
     // A new atom (double-click on empty canvas) left empty, or not kept, is taken away again.
     if (fresh && (!keep || !t)) { if (undos.length) { step(undos, redos); redos.pop(); } return; }
-    if (keep && doc.atoms[i]) { say(""); commit(t ? labelAtom(doc, i, t) : E.setAtomElement(doc, i, "C")); }
+    if (keep && doc.atoms[i]) {
+      say("");
+      // Always expand R off: a residue stays its label; Return draws it out, Return again makes it the label (residueToggle).
+      if (t && !settings.expandR && !atomSpec(t) && !isElementSymbol(t) && labelGroup(t)) {
+        commit(E.setAtomLabel(doc, i, t));
+        residueToggle = { doc, atom: i, text: t };
+        say(T(`${t}: Return draws it out, Return again makes it the label.`, `${t}: Return schreibt es aus, nochmals Return macht es wieder zum Kürzel.`));
+        return;
+      }
+      commit(t ? labelAtom(doc, i, t) : E.setAtomElement(doc, i, "C"));
+    }
   };
   box.addEventListener("keydown", (e) => { e.stopPropagation(); box.classList.remove("bad"); if (e.key === "Enter") { e.preventDefault(); finish(true); } if (e.key === "Escape") { e.preventDefault(); finish(false); } });
   box.addEventListener("blur", () => { const t = readLabel(box.value); finish(!t || knownLabel(t)); });
@@ -1448,20 +1667,44 @@ function editBrackets(id: number, fresh = false) {
 }
 // Group (Ctrl+G), as VectorMol's: the selected atoms of one structure become one group. With at most one bond leaving
 // them, a named atom group (a superatom, written to the molfile as an SUP S-group with its atoms); with exactly two, a
-// repeat unit in brackets (n for a polymer, a number for an oligomer).
+// repeat unit in brackets (n for a polymer, a number for an oligomer), unless both go to one atom: then a chelating
+// ligand (two donors on one metal), drawn as its donors joined by an arc, P^N, with a label if one is given.
 function groupSelection() {
   const sel = [...selection].filter((i) => doc.atoms[i]);
   if (sel.length < 2) return say(T("Select the atoms of the group first (Select tool), then Group (Ctrl+G).", "Erst die Atome der Gruppe auswählen (Auswahlwerkzeug), dann Gruppieren (Strg+G)."));
-  const set = new Set(sel), seen = new Set([sel[0]]), todo = [sel[0]];
-  while (todo.length) for (const j of E.getNeighbours(doc, todo.pop()!)) if (set.has(j) && !seen.has(j)) { seen.add(j); todo.push(j); }
-  if (seen.size !== set.size) return say(T("A group must be one connected piece of one structure.", "Eine Gruppe muss ein zusammenhängendes Stück einer Struktur sein."));
+  const set = new Set(sel);
+  // A π ligand: its η point goes with it (the point overlaps its atoms, so a lasso may miss it), and its η bond to the
+  // metal is the bond leaving the group; the point counts as joined to its atoms.
+  const points = doc.atoms.flatMap((a, i) => (a.centre && !a.centre.variable && a.centre.atoms.length && a.centre.atoms.every((j) => set.has(j)) ? [i] : []));
+  for (const i of points) set.add(i);
+  for (const i of [...set]) if (doc.atoms[i].centre && !points.includes(i)) set.delete(i); // a point without its atoms
+  if (points.length) sel.splice(0, sel.length, ...set);
+  const linked = (i: number) => [...E.getNeighbours(doc, i), ...(doc.atoms[i].centre?.atoms ?? []), ...points.filter((p) => doc.atoms[p].centre!.atoms.includes(i))];
+  // A chelating ligand: all of it selected, only its backbone between the donors, or its donors with the metal caught
+  // in the lasso too (E.chelateOf takes the rest in and leaves the metal out).
+  const chelate = E.chelateOf(doc, set);
+  const seen = new Set([sel[0]]), todo = [sel[0]];
+  while (todo.length) for (const j of linked(todo.pop()!)) if (set.has(j) && !seen.has(j)) { seen.add(j); todo.push(j); }
+  if (!chelate && seen.size !== set.size) return say(T("A group must be one connected piece of one structure.", "Eine Gruppe muss ein zusammenhängendes Stück einer Struktur sein."));
   const crossing = doc.bonds.filter((b) => set.has(b.atoms[0]) !== set.has(b.atoms[1]));
-  if (crossing.length === 2) return addBrackets({ ...bracketAround(doc, sel, inkBox(doc)), polymer: { usage: "sru" } });
-  if (crossing.length > 2) return say(T("A named group has at most one bond leaving it, a repeat unit exactly two.", "Eine benannte Gruppe hat höchstens eine herausführende Bindung, eine Wiederholungseinheit genau zwei."));
-  const keep = crossing.length ? (set.has(crossing[0].atoms[0]) ? crossing[0].atoms[0] : crossing[0].atoms[1]) : sel[0];
+  if (chelate) {
+    const { donors, group } = chelate;
+    if (group.size !== set.size || [...set].some((i) => !group.has(i))) { selection = new Set(group); draw(); } // what will be grouped, shown while the label is asked
+    const mid = (atomPos(doc, donors[0]).map((v, k) => (v + atomPos(doc, donors[1])[k]) / 2)) as P;
+    say(T("Label of the chelating ligand (L, dppf …), or none for its donors only (P^N); Return.", "Bezeichnung des Chelatliganden (L, dppf …) oder keine, nur seine Donoren (P^N); Return."));
+    askText(mid, "", T("Label (optional)", "Bezeichnung (optional)"), T("Label of the chelating ligand", "Bezeichnung des Chelatliganden"), (t) => {
+      say("");
+      if (t === undefined) return;
+      commit(E.createBridge(doc, donors, group, t));
+    });
+    return;
+  }
+  // Any other group becomes a superatom (R, Ar, Boc …), with every bond leaving it kept (E.createGroup); repeat units
+  // are the Repeat unit button's.
+  const keep = points.find((i) => crossing.some((b) => b.atoms.includes(i))) ?? (crossing.length ? (set.has(crossing[0].atoms[0]) ? crossing[0].atoms[0] : crossing[0].atoms[1]) : sel[0]);
   const c = sel.reduce((q, i) => [q[0] + atomPos(doc, i)[0] / sel.length, q[1] + atomPos(doc, i)[1] / sel.length] as P, [0, 0] as P);
-  say(T("Name of the group (Boc, Linker, R'…); Return.", "Name der Gruppe (Boc, Linker, R'…); Return."));
-  askText(c, "", T("Name", "Name"), T("Name of the group", "Name der Gruppe"), (t) => {
+  say(T("Name of the superatom (R, Ar, Boc, Linker …); Return.", "Name des Superatoms (R, Ar, Boc, Linker …); Return."));
+  askText(c, "R", T("Name", "Name"), T("Name of the group", "Name der Gruppe"), (t) => {
     say("");
     if (!t) return;
     if (isElementSymbol(t) || atomSpec(t)) return say(T(`“${t}” is an element; a group needs a name.`, `„${t}“ ist ein Element; eine Gruppe braucht einen Namen.`));
@@ -1471,11 +1714,20 @@ function groupSelection() {
 // Ungroup (Ctrl+Shift+G or Ctrl+U): the groups selected or under the pointer drawn out again, and their brackets taken
 // away. A label the editor knows (Ph, Boc, CO2Et) is drawn out too, as VectorMol does.
 function ungroup() {
+  // Chelating ligands (arcs, E.createBridge): the one under the pointer, or each with both donors selected.
+  const arcs = doc.bonds.flatMap((b, k) => (b.inner && (k === hover.bond || (selection.has(b.atoms[0]) && selection.has(b.atoms[1]))) ? [k] : []));
   const atoms = [...new Set([...selection, ...(hover.atom !== undefined ? [hover.atom] : [])])].filter((i) => { const a = doc.atoms[i]; return a?.text && (a.inner || labelGroup(a.text)); }).sort((x, y) => y - x);
   const brackets = new Set([...items, ...(hover.item !== undefined ? [hover.item] : [])].filter((id) => doc.shapes?.some((sh) => sh.id === id && isBracket(sh))));
-  if (!atoms.length && !brackets.size) return say(T("Point at a group or its brackets (or select them), then Ungroup (Ctrl+Shift+G).", "Auf eine Gruppe oder ihre Klammern zeigen (oder sie auswählen), dann Gruppierung aufheben (Strg+Umschalt+G)."));
+  // Nothing to ungroup: the Ungroup tool is taken, so the next click (or lasso) shows what.
+  if (!atoms.length && !brackets.size && !arcs.length) {
+    if (tool.kind !== "ungroup") setTool({ kind: "ungroup" });
+    selection.clear();
+    draw();
+    return say(T("Ungroup: click a group, chelating ligand or bracket (or draw a lasso round them).", "Gruppierung aufheben: auf eine Gruppe, einen Chelatliganden oder eine Klammer klicken (oder ein Lasso darum ziehen)."));
+  }
   let m = deleteItems(doc, brackets);
-  for (const i of atoms) { const a = m.atoms[i], frag = a.inner ?? labelGroup(a.text!); if (frag && frag.atoms.length > 1) m = a.inner ? E.expandGroup(m, i, frag) : E.expandGroup(m, i, frag, JOIN); }
+  for (const k of arcs.sort((x, y) => y - x)) m = E.expandBridge(m, k); // from the last: each takes its bond away
+  for (const i of atoms) { const a = m.atoms[i], frag = a.inner ?? labelGroup(a.text!); if (frag && frag.atoms.length > 1) m = a.inner ? E.expandGroup(m, i, frag, E.LAID) : E.expandGroup(m, i, frag, JOIN); }
   commit(m);
 }
 // The parts of the molfile getMolRxnfile() writes: one for a structure; for a reaction its $MOL blocks (reactants,
@@ -1506,7 +1758,8 @@ function click(p: P, atom: number | undefined, bond: number | undefined, alt: bo
       // The single bond tool on a plain bond raises its order as far as its atoms allow, then back to single (E.cycleBondOrder);
       // Alt-click keeps the old rule.
       const raised = bond !== undefined && !alt && tool.spec.type === 1 && !tool.spec.stereo ? E.cycleBondOrder(doc, bond) : undefined;
-      let m = atom !== undefined ? E.addBond(doc, atom, tool.spec) : bond !== undefined ? raised ?? E.setBond(doc, bond, tool.spec, p) : E.addBond(doc, p, tool.spec);
+      const spec = tool.spec;
+      let m = atom !== undefined ? inPlane(doc, { atom }, (d) => E.addBond(d, atom, spec)) : bond !== undefined ? raised ?? E.setBond(doc, bond, tool.spec, p) : E.addBond(doc, p, tool.spec);
       // The any bond (open enventory's type 8): a click on a bond makes it one; a new bond is one.
       if (tool.any) m = bond !== undefined ? { ...doc, bonds: doc.bonds.map((b, k) => (k === bond ? anyBond(b) : b)) } : anyBonds(doc, m);
       if (tool.end && m.atoms.length > before) m = labelAtom(m, m.atoms.length - 1, tool.end);
@@ -1515,17 +1768,19 @@ function click(p: P, atom: number | undefined, bond: number | undefined, alt: bo
       return;
     }
     case "chain": {
-      const r = E.addChainAtoms(doc, atom ?? p, 3);
+      let last = -1;
+      const mol = inPlane(doc, atom !== undefined ? { atom } : { point: p }, (d) => { const c = E.addChainAtoms(d, atom ?? p, 3); last = c.last; return c.mol; });
+      const r = { mol, last };
       commit(r.mol);
       target = { atom: r.last, under: atom };
       draw();
       return;
     }
     case "ring":
-      return commit(E.insertRing(doc, tool.n, tool.aromatic, on, { onNewBond: alt }));
+      { const t = tool; return commit(inPlane(doc, on, (d) => E.insertRing(d, t.n, t.aromatic, on, { onNewBond: alt }))); }
     case "template":
       // one template, then back to Single Bond (the panel picks the next one); its hint goes with it
-      commit(E.attachTemplate(doc, tool.mol, on));
+      { const t = tool.mol; commit(inPlane(doc, on, (d) => E.attachTemplate(d, t, on))); }
       return setTool({ kind: "bond", spec: { type: 1 } });
     case "element": {
       if (atom !== undefined) return commit(labelAtom(doc, atom, tool.label));
@@ -1601,6 +1856,9 @@ addEventListener("keydown", (e) => {
   if (mod && k.toLowerCase() === "u") { e.preventDefault(); return ungroup(); }
   if (mod) return;
   if (k === "?") { e.preventDefault(); return openInfo(); }
+  // Always expand R off: Return switches a residue or group between its label and drawn out (toggleResidue).
+  if (k === "Enter" && !settings.expandR && residueToggle && residueToggle.doc === doc) { e.preventDefault(); return toggleResidue(); }
+  if (k === "Enter" && !settings.expandR && !target && groupToggleAt()) { e.preventDefault(); return; }
   if (k === "Enter" && pendingByproduct) {
     e.preventDefault(); pendingByproduct = false; selection.clear(); items.clear(); say(""); draw(); return;
   }
@@ -1686,9 +1944,26 @@ addEventListener("paste", (e) => {
   e.preventDefault();
   try { say(""); addBeside(readText(text)); if (unreadable(doc).length) say(T("Marked red: labels that cannot be read.", "Rot markiert: nicht lesbare Beschriftungen.")); } catch (err) { say(T("Nothing to paste that VectorMol 2 can read.", "Die Zwischenablage enthält keine lesbare Struktur.") + " " + (err as Error).message); }
 });
-document.getElementById("stage")!.addEventListener("dragover", (e) => e.preventDefault());
-document.getElementById("stage")!.addEventListener("drop", (e) => {
+// A file dropped opens; a template dragged from the panel goes where it is dropped: onto an atom, a bond, or empty space,
+// as a click with it would place it (its preview follows the pointer).
+stage.addEventListener("dragover", (e) => {
   e.preventDefault();
+  if (!dragged || readOnly) return;
+  const p = toDoc(e), atom = E.getAtomAt(doc, p, 0.3), bond = atom === undefined ? E.getBondAt(doc, p, 0.2) : undefined;
+  const moved = Math.hypot(p[0] - pointer[0], p[1] - pointer[1]) > 0.05;
+  pointer = p;
+  if (atom !== hover.atom || bond !== hover.bond || (moved && atom === undefined && bond === undefined)) { hover = { atom, bond }; draw(); }
+});
+stage.addEventListener("drop", (e) => {
+  e.preventDefault();
+  if (dragged) {
+    const t = dragged, p = toDoc(e), atom = E.getAtomAt(doc, p, 0.3), bond = atom === undefined ? E.getBondAt(doc, p, 0.2) : undefined;
+    dragged = undefined;
+    const at = atom !== undefined ? { atom } : bond !== undefined ? { bond } : { point: p };
+    if (!readOnly) commit(inPlane(doc, at, (d) => E.attachTemplate(d, t, at)));
+    svg.focus();
+    return;
+  }
   const f = e.dataTransfer?.files[0];
   if (f) void openFile(f);
 });
@@ -1723,13 +1998,40 @@ const ICON = {
   wavy: '<path d="M4 20c1.8-.4 1.6-3 3.2-3.5s2.6 1.3 3.8-.2-.4-3.2 1-4.4 2.7.6 3.9-.8-.3-3.3 1.2-4.4 2.4.3 3.4-1.7"/>',
   any: '<path d="M4.5 18.5L19.5 5.5" stroke-dasharray="3 2.6"/>',
   bracket: '<path d="M7.5 4h-3v15h3M14.5 4h3v15h-3"/><path d="M19.2 22v-2.6m0 .9c.3-.6.8-.9 1.3-.9.6 0 1 .4 1 1.1V22" stroke-width="1.3"/>',
-  group: '<rect x="3.5" y="5.5" width="17" height="13" rx="3.5" stroke-dasharray="2.8 2.4"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><path d="M10.8 12h2.4"/>',
+  // Group: an R in a lasso (the selection becomes a superatom).
+  group: '<path d="M6.5 15.4C4.6 14.2 3.5 12.4 3.5 10.5 3.5 6.9 7.3 4 12 4s8.5 2.9 8.5 6.5-3.8 6.5-8.5 6.5c-1.3 0-2.6-.2-3.7-.6" stroke-dasharray="2.6 2.2"/><path d="M8.3 16.4c-1.3.7-1.5 2.1-.6 2.9.8.7 2.2.6 2.5 1.8.2.7-.1 1.5-.7 1.9"/><path d="M10 14V7.2h2.6a1.9 1.9 0 0 1 0 3.8H10M12.3 11l2.3 3" stroke-width="1.8" stroke-linejoin="round"/>',
   ungroup: '<circle cx="7" cy="12" r="1.8"/><circle cx="17" cy="12" r="1.8"/><path d="M8.8 12h1.6M13.6 12h1.6"/><path d="M3.5 7V5.5h4M20.5 7V5.5h-4M3.5 17v1.5h4M20.5 17v1.5h-4"/>',
 };
 // A ring icon: a regular polygon with a corner at the top; benzene with its three double bonds drawn inside.
 const corners = (n: number, r: number) => Array.from({ length: n }, (_, k) => { const a = (2 * Math.PI * k) / n - Math.PI / 2; return [12 + r * Math.cos(a), 12 + r * Math.sin(a)]; });
 const poly = (n: number) => `<polygon points="${corners(n, 8.5).map((q) => q.map((v) => v.toFixed(1)).join(",")).join(" ")}" stroke-linejoin="round"/>`;
 const benzene = poly(6) + corners(6, 5.6).flatMap((q, k, all) => (k % 2 ? [] : [`<path d="M${q[0].toFixed(1)} ${q[1].toFixed(1)}L${all[(k + 1) % 6][0].toFixed(1)} ${all[(k + 1) % 6][1].toFixed(1)}"/>`])).join("");
+// A heteroarene's icon, in the ring icons' style: its ring with a gap at each heteroatom and the atom's letter there, and
+// its double bonds inside (edge k runs from corner k to corner k+1, corner 0 at the top).
+function heteroIcon(n: number, hetero: Record<number, string>, doubles: number[]): string {
+  const outer = corners(n, 8.5), inner = corners(n, 5.6), f = (v: number) => v.toFixed(1);
+  const cut = (a: number[], b: number[], ka: number, kb: number, gap: number) => {
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / d, (b[1] - a[1]) / d], s0 = hetero[ka] ? gap : 0, s1 = hetero[kb] ? gap : 0;
+    return `<path d="M${f(a[0] + u[0] * s0)} ${f(a[1] + u[1] * s0)}L${f(b[0] - u[0] * s1)} ${f(b[1] - u[1] * s1)}"/>`;
+  };
+  const edges = outer.map((q, k) => cut(q, outer[(k + 1) % n], k, (k + 1) % n, 3.4)).join("");
+  const dbl = doubles.map((k) => cut(inner[k], inner[(k + 1) % n], k, (k + 1) % n, 1.6)).join("");
+  const letters = Object.entries(hetero).map(([k, el]) => `<text x="${f(outer[+k][0])}" y="${f(outer[+k][1])}" text-anchor="middle" dominant-baseline="central" font-size="7.5" font-family="Arial, Helvetica, sans-serif" fill="currentColor" stroke="none">${el}</text>`).join("");
+  return edges + dbl + letters;
+}
+// The heteroarenes of the ring strip (setting toolStrip), each the library's template of that name (English).
+const HETEROARENES: { name: string; de: string; icon: string }[] = [
+  { name: "Pyridine", de: "Pyridin", icon: heteroIcon(6, { 0: "N" }, [1, 3, 5]) },
+  { name: "Pyrimidine", de: "Pyrimidin", icon: heteroIcon(6, { 0: "N", 2: "N" }, [1, 3, 5]) },
+  { name: "Pyrazine", de: "Pyrazin", icon: heteroIcon(6, { 0: "N", 3: "N" }, [0, 2, 4]) },
+  { name: "Pyrrole", de: "Pyrrol", icon: heteroIcon(5, { 0: "N" }, [1, 3]) },
+  { name: "Furan", de: "Furan", icon: heteroIcon(5, { 0: "O" }, [1, 3]) },
+  { name: "Thiophene", de: "Thiophen", icon: heteroIcon(5, { 0: "S" }, [1, 3]) },
+  { name: "Imidazole", de: "Imidazol", icon: heteroIcon(5, { 0: "N", 2: "N" }, [1, 3]) },
+  { name: "Pyrazole", de: "Pyrazol", icon: heteroIcon(5, { 0: "N", 1: "N" }, [1, 3]) },
+  { name: "Oxazole", de: "Oxazol", icon: heteroIcon(5, { 0: "O", 2: "N" }, [1, 3]) },
+  { name: "Thiazole", de: "Thiazol", icon: heteroIcon(5, { 0: "S", 2: "N" }, [1, 3]) },
+];
 
 const bar = document.getElementById("bar")!;
 const toolButtons: { b: HTMLButtonElement; is: (t: Tool) => boolean }[] = [];
@@ -1750,6 +2052,7 @@ function toolButton(label: string, icon: string | undefined, t: Tool, is: (x: To
   if (text) b.textContent = text;
   b.setAttribute("aria-pressed", "false");
   toolButtons.push({ b, is });
+  return b;
 }
 const sep = () => bar.appendChild(Object.assign(document.createElement("span"), { className: "sep" }));
 // The element buttons take the atom colours when coloured atoms are on.
@@ -1801,9 +2104,11 @@ function setTool(t: Tool, alone = false) {
   if (t.kind !== "arrow") marks = { join: [], leave: [] };
   if (tool.kind === "template" && t.kind !== "template") say(""); // "cod: click an atom …" ends with the template
   tool = t;
+  if (t.kind !== "template") showCursorTemplate();
   for (const f of choiceFollows) f(t);
   for (const { b, is } of toolButtons) b.setAttribute("aria-pressed", String(is(t)));
   document.querySelector(".elfield")?.classList.toggle("on", (t.kind === "element" && t.label !== "C") || (t.kind === "bond" && !!t.end));
+  showStrip();
   draw();
 }
 const sameBond = (s: BondSpec) => (t: Tool) => t.kind === "bond" && t.spec.type === s.type && (t.spec.stereo ?? 0) === (s.stereo ?? 0);
@@ -1815,7 +2120,7 @@ const mark = (k: string) => { (bar.lastElementChild as HTMLElement).dataset.k = 
 if (!EMBEDDED) {
   button(T("New", "Neu"), ICON.clear, () => { commit({ atoms: [], bonds: [] }); fit(); });
   mark("new");
-  button(T("Open a MOL or RXN file (also SDF, ChemDraw CDXML, ISIS SKC)", "MOL- oder RXN-Datei öffnen (auch SDF, ChemDraw CDXML, ISIS SKC)"), ICON.open, () => (document.getElementById("file") as HTMLInputElement).click());
+  button(T("Open MOL, RXN, SDF, CDX, CDXML, SKC", "Öffnen: MOL, RXN, SDF, CDX, CDXML, SKC"), ICON.open, () => (document.getElementById("file") as HTMLInputElement).click());
   mark("open");
 }
 button(T("Export as MOL/RXN file", "Als MOL/RXN-Datei exportieren"), ICON.save, () => saveFile());
@@ -1897,11 +2202,17 @@ function withMenu(b: HTMLButtonElement, name: string, list: () => MenuItem[], cl
   // click on a button whose choice is already made opens (or closes) its menu, as a drop-down would: users expect that.
   b.addEventListener("click", (e) => {
     if (held) { held = false; e.stopImmediatePropagation(); return; }
-    if (!clickOpens()) return;
+    if (!clickOpens() || settings.toolStrip) return; // with the tool strip its choices are there
     e.stopImmediatePropagation();
     if (!toolMenu.hidden && menuOwner === b) { toolMenu.hidden = true; return; }
     openMenu(b, name, list());
   }, { capture: true });
+  // With the tool strip (setting toolStrip), a button with no tool strip of its own (Clean up) shows its choices there
+  // after its click, even two.
+  b.addEventListener("click", () => {
+    if (!settings.toolStrip || stripSources.some((x) => x.b === b)) return;
+    showStrip({ b, items: () => list().map((it) => ({ label: it.text, icon: it.icon, glyph: it.glyph, checked: !!it.checked, run: it.run })) });
+  });
   b.addEventListener("contextmenu", (e) => { e.preventDefault(); openMenu(b, name, list()); });
 }
 toolMenu.addEventListener("keydown", (e) => {
@@ -1916,7 +2227,9 @@ toolMenu.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const bs = [...toolMenu.querySelectorAll("button")], n = bs.indexOf(document.activeElement as HTMLButtonElement); bs[(n + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
 });
 addEventListener("pointerdown", (e) => { if (!toolMenu.hidden && !toolMenu.contains(e.target as Node) && !menuOwner?.contains(e.target as Node)) toolMenu.hidden = true; }, true);
-withMenu(selectButton, T("Selection", "Auswahl"), () => ([[false, T("Box", "Rechteck"), ICON.select], [true, "Lasso", ICON.lasso]] as const).map(([on, text, icon]) => ({ text, icon, checked: settings.lasso === on, run: () => setLasso(on) })));
+const selectChoices = () => ([[false, T("Box", "Rechteck"), ICON.select], [true, "Lasso", ICON.lasso]] as const).map(([on, text, icon]) => ({ text, icon, checked: settings.lasso === on, run: () => setLasso(on) }));
+withMenu(selectButton, T("Selection", "Auswahl"), selectChoices);
+stripSources.push({ b: selectButton, is: (t) => t.kind === "select", items: () => selectChoices().map((x) => ({ ...x, label: x.text })) });
 // A button that shows one of several tools (the last one picked) and offers the others in its menu.
 const choiceFollows: ((t: Tool) => void)[] = [];
 type ToolChoice = { label: string; icon?: string; glyph?: string; tool: Tool };
@@ -1934,7 +2247,9 @@ function choiceButton(name: string, choices: ToolChoice[], key: "bond" | "mark" 
   toolButtons.push({ b, is: (t) => choices.some((c) => matches(c, t)) });
   // A tool taken another way (a key, a bond button's element) that this button offers becomes the one it shows.
   choiceFollows.push((t) => { const n = choices.findIndex((c) => matches(c, t)); if (n >= 0 && n !== settings[key]) { settings[key] = n; saveSettings(); show(); } });
-  withMenu(b, name, () => choices.map((c, n) => ({ text: c.label, icon: c.icon, glyph: c.glyph, checked: n === settings[key], run: () => { settings[key] = n; saveSettings(); show(); setTool(c.tool); } })));
+  const items = () => choices.map((c, n) => ({ text: c.label, icon: c.icon, glyph: c.glyph, checked: n === settings[key], run: () => { settings[key] = n; saveSettings(); show(); setTool(c.tool); } }));
+  withMenu(b, name, items);
+  stripSources.push({ b, is: (t) => choices.some((c) => matches(c, t)), items: () => items().map((x, n) => ({ ...x, label: x.text, checked: matches(choices[n], tool) })) });
   show();
   return b;
 }
@@ -1993,15 +2308,18 @@ mark("field");
     if (e.button !== 0) return;
     had = document.activeElement === field;
     held = false;
-    timer = window.setTimeout(() => { held = true; openMenu(owner, name, list()); }, 450);
+    timer = window.setTimeout(() => { held = true; if (settings.toolStrip) inRow(); else openMenu(owner, name, list()); }, 450);
   });
+  // With the tool strip (setting toolStrip): a click shows them in one row along the top instead.
+  const inRow = () => showStrip({ b: field, row: true, items: () => list().map((it) => ({ label: it.text, glyph: it.text, colour: it.colour, checked: it.checked, run: it.run })) });
   field.addEventListener("click", () => {
     if (held) { held = false; return; }
+    if (settings.toolStrip) { toolMenu.hidden = true; return inRow(); }
     if (!had) return;
     if (!toolMenu.hidden && menuOwner === owner) toolMenu.hidden = true;
     else openMenu(owner, name, list(), false);
   });
-  const closeList = () => { if (menuOwner === owner) toolMenu.hidden = true; };
+  const closeList = () => { if (menuOwner === owner) toolMenu.hidden = true; if (strip.classList.contains("field")) showStrip(); };
   field.addEventListener("input", closeList);
   field.addEventListener("keydown", (e) => {
     if (e.key === "Escape" || e.key === "Enter") closeList();
@@ -2012,7 +2330,9 @@ mark("field");
     }
   });
   for (const ev of ["pointerup", "pointerleave", "pointercancel"]) field.addEventListener(ev, () => clearTimeout(timer));
-  field.addEventListener("contextmenu", (e) => { e.preventDefault(); openMenu(owner, name, list()); });
+  field.addEventListener("contextmenu", (e) => { e.preventDefault(); if (settings.toolStrip) inRow(); else openMenu(owner, name, list()); });
+  // The row goes when the drawing is clicked (the tool's own strip, if any, comes back).
+  svg.addEventListener("pointerdown", () => { if (strip.classList.contains("field")) showStrip(); });
 }
 toolButton(T("Erase", "Löschen"), ICON.erase, { kind: "erase" }, (t) => t.kind === "erase");
 toolButtons[toolButtons.length - 1].b.title = T("Erase: click an atom, bond, arrow or text · drag: all in the frame", "Löschen: Atom, Bindung, Pfeil oder Text anklicken · Ziehen: alles im Rahmen");
@@ -2040,9 +2360,9 @@ const RING_CHOICES: ToolChoice[] = [
   { label: T("Benzene", "Benzol"), icon: benzene, tool: { kind: "ring", n: 6, aromatic: true } },
   ...[3, 4, 5, 6, 7, 8].map((n): ToolChoice => ({ label: T(`${n}-membered ring`, `${n}-Ring`), icon: poly(n), tool: { kind: "ring", n, aromatic: false } })),
 ];
-choiceButton(T("Rings", "Ringe"), RING_CHOICES, "ring", (c, t) => c.tool.kind === "ring" && t.kind === "ring" && c.tool.n === t.n && c.tool.aromatic === t.aromatic);
+const ringButton = choiceButton(T("Rings", "Ringe"), RING_CHOICES, "ring", (c, t) => c.tool.kind === "ring" && t.kind === "ring" && c.tool.n === t.n && c.tool.aromatic === t.aromatic);
 mark("ring");
-const templateButton = button(T("Templates", "Vorlagen"), ICON.templates, () => (panel.hidden ? void openPanel() : closePanel()));
+const templateButton = button(T("Templates", "Vorlagen"), ICON.templates, () => templateClick());
 mark("templates");
 templateButton.setAttribute("aria-haspopup", "dialog");
 toolButtons.push({ b: templateButton, is: (t) => t.kind === "template" });
@@ -2058,12 +2378,27 @@ mark("charges");
 sep();
 toolButton(T("Repeat unit: drag brackets round it, or click a structure (n for a polymer, a number for an oligomer)", "Wiederholungseinheit: Klammern darum ziehen oder Struktur anklicken (n für ein Polymer, eine Zahl für ein Oligomer)"), ICON.bracket, { kind: "bracket" }, (t) => t.kind === "bracket");
 mark("bracket");
-const groupButton = button(T("Group the selection (Ctrl+G)", "Auswahl gruppieren (Strg+G)"), ICON.group, groupSelection);
+// Shown or not as the settings choose.
+// Group: a tool (a lasso round the atoms, then their name); with atoms already selected, it groups them at once.
+// Its menu (hold the button, right-click, or click it when it is on) also ungroups.
+function groupTool() {
+  if ([...selection].filter((i) => doc.atoms[i]).length >= 2) return groupSelection();
+  setTool({ kind: "group" });
+  say(T("Group: draw a lasso round the atoms of the group (for a chelating ligand its backbone is enough), then name it.", "Gruppieren: ein Lasso um die Atome der Gruppe ziehen (bei einem Chelatliganden genügt sein Rückgrat), dann benennen."));
+}
+const groupButton = button(T("Group as a superatom, R: draw a lasso round the atoms (Ctrl+G groups the selection)", "Als Superatom gruppieren, R: Lasso um die Atome ziehen (Strg+G gruppiert die Auswahl)"), ICON.group, groupTool);
+// The tool strip while Group or Ungroup is the tool: both.
+stripSources.push({ b: groupButton, is: (t) => t.kind === "group" || t.kind === "ungroup", items: () => [
+  { label: T("Group", "Gruppieren"), icon: ICON.group, checked: tool.kind === "group", run: groupTool },
+  { label: T("Ungroup", "Gruppierung aufheben"), icon: ICON.ungroup, checked: tool.kind === "ungroup", run: ungroup },
+] });
+groupButton.setAttribute("aria-pressed", "false");
+toolButtons.push({ b: groupButton, is: (t) => t.kind === "group" || t.kind === "ungroup" });
 mark("group");
 withMenu(groupButton, T("Groups", "Gruppen"), () => [
   { text: T("Group the selection (Ctrl+G)", "Auswahl gruppieren (Strg+G)"), icon: ICON.group, run: groupSelection },
   { text: T("Ungroup (Ctrl+Shift+G)", "Gruppierung aufheben (Strg+Umschalt+G)"), icon: ICON.ungroup, run: ungroup },
-], () => [...selection].filter((i) => doc.atoms[i]).length < 2); // a click with nothing to group: the menu
+]);
 
 if (MODE !== "mol") {
   sep();
@@ -2108,6 +2443,17 @@ function buildSettings() {
   helpCheck.addEventListener("change", () => { settings.showHelpOnStartup = helpCheck.checked; saveSettings(); });
   const helpRow = Object.assign(document.createElement("label"), { className: "setrow", htmlFor: helpCheck.id });
   helpRow.append(helpCheck, T("Show help on startup", "Hilfe beim Start anzeigen"));
+  const option = (key: "templatePreview" | "expandR" | "depth" | "toolStrip", text: string, then: () => void) => {
+    const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: settings[key], id: `set-${key}` });
+    box.addEventListener("change", () => { settings[key] = box.checked; saveSettings(); then(); });
+    const row = Object.assign(document.createElement("label"), { className: "setrow", htmlFor: box.id });
+    row.append(box, text);
+    return row;
+  };
+  const previewRow = option("templatePreview", T("Preview of templates and rings at the pointer", "Vorschau von Vorlagen und Ringen am Mauszeiger"), () => { showCursorTemplate(); draw(); });
+  const repeatRow = option("expandR", T("Always expand R: residues handed on drawn out (off: Return switches a typed residue between label and drawn out)", "R immer ausschreiben: Reste ausgeschrieben übergeben (aus: Return wechselt einen getippten Rest zwischen Kürzel und ausgeschrieben)"), () => { residueToggle = undefined; });
+  const stripRow = option("toolStrip", T("Choices of the tool along the top (all bonds, all rings, the last templates)", "Auswahl des Werkzeugs am oberen Rand (alle Bindungen, alle Ringe, die letzten Vorlagen)"), showStrip);
+  const depthRow = option("depth", T("Depth for molecules turned in 3D: front bonds bold, rear ones grey", "Tiefe bei räumlich gedrehten Molekülen: vordere Bindungen fett, hintere grau"), draw);
   // Format handed on to the lab journal (handOn): chosen here, unless the lab journal sets it (?format=).
   const formatBox = Object.assign(document.createElement("fieldset"), { className: "setgroup" });
   formatBox.append(Object.assign(document.createElement("legend"), { textContent: T("Format for the lab journal", "Format für das Laborjournal") }));
@@ -2122,7 +2468,7 @@ function buildSettings() {
   if (!V3000_ALLOWED) formatBox.append(Object.assign(document.createElement("p"), { className: "setnote", textContent: T("This lab journal takes V2000 only.", "Dieses Laborjournal nimmt nur V2000.") }));
   else if (hostFormat) formatBox.append(Object.assign(document.createElement("p"), { className: "setnote", textContent: T("Set by the lab journal.", "Vom Laborjournal festgelegt.") }));
   formatBox.append(Object.assign(document.createElement("p"), { className: "setnote", textContent: T("Both formats are read.", "Gelesen werden beide Formate.") }));
-  settingsPanel.replaceChildren(Object.assign(document.createElement("h2"), { textContent: T("Settings", "Einstellungen") }), colourRow, helpRow, formatBox);
+  settingsPanel.replaceChildren(Object.assign(document.createElement("h2"), { textContent: T("Settings", "Einstellungen") }), colourRow, helpRow, previewRow, repeatRow, stripRow, depthRow, formatBox);
 }
 let settingsButton: HTMLButtonElement | undefined;
 function toggleSettings() {
@@ -2253,6 +2599,9 @@ if (WEB) {
   const wrap = Object.assign(document.createElement("span"), { className: "webwrap" });
   wrap.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON.web}</svg>`; // our own constant markup
   wrap.append(webField);
+  // It opens leftwards over the toolbar, or rightwards where the window has no room on the left (the globe sits near the
+  // left edge): never past the window's edge.
+  webField.addEventListener("focus", () => { const r = wrap.getBoundingClientRect(); wrap.classList.toggle("right", r.right - 220 < 4); });
   bar.appendChild(wrap);
   mark("web");
 }
@@ -2275,11 +2624,18 @@ panel.append(search, tabs, grid);
 document.body.appendChild(panel);
 
 const categories = () => [...(templates.length ? [{ name: OWN, items: templates }] : []), ...(library ?? [])];
+// The template library, loaded when first wanted (it is large). arenes: its heteroarenes of the ring strip (HETEROARENES),
+// with their icons.
+let arenes: (Template & { icon: string; label: string })[] | undefined;
+async function loadLibrary() {
+  if (library) return;
+  const { default: list } = (await import("./templates.json")) as unknown as { default: { en: string; de: string; items: Template[] }[] };
+  library = list.map((c) => ({ name: DE ? c.de : c.en, items: c.items }));
+  const all = list.flatMap((c) => c.items);
+  arenes = HETEROARENES.flatMap((h) => { const t = all.find((x) => x.name === h.name); return t ? [{ ...t, icon: h.icon, label: T(h.name, h.de) }] : []; });
+}
 async function openPanel() {
-  if (!library) {
-    const { default: list } = (await import("./templates.json")) as unknown as { default: { en: string; de: string; items: Template[] }[] };
-    library = list.map((c) => ({ name: DE ? c.de : c.en, items: c.items }));
-  }
+  await loadLibrary();
   const r = templateButton.getBoundingClientRect();
   panel.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 560))}px`;
   panel.style.top = `${r.bottom + 4}px`;
@@ -2311,11 +2667,76 @@ function showCategory(name: string) {
     const [x0, y0, x1, y1] = d.box, pad = 4;
     s.setAttribute("viewBox", `${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`);
     b.append(s, Object.assign(document.createElement("span"), { textContent: t.name }));
-    b.addEventListener("click", () => { setTool({ kind: "template", mol: t.mol }); closePanel(); say(T(`${t.name}: click an atom, a bond or empty space.`, `${t.name}: auf ein Atom, eine Bindung oder freie Fläche klicken.`)); svg.focus(); });
+    b.addEventListener("click", () => { rememberTemplate(t); setTool({ kind: "template", mol: t.mol }); closePanel(); say(T(`${t.name}: click an atom, a bond or empty space.`, `${t.name}: auf ein Atom, eine Bindung oder freie Fläche klicken.`)); svg.focus(); });
+    // Or dragged onto the drawing: the panel lets the pointer through to it meanwhile, and closes after the drop.
+    b.draggable = true;
+    b.addEventListener("dragstart", (e) => {
+      rememberTemplate(t);
+      dragged = t.mol;
+      e.dataTransfer?.setData("text/plain", t.name);
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = "copy";
+      requestAnimationFrame(() => panel.classList.add("dragging"));
+    });
+    b.addEventListener("dragend", () => {
+      dragged = undefined;
+      panel.classList.remove("dragging");
+      closePanel();
+      hover = {};
+      draw();
+    });
     return b;
   }));
 }
 addEventListener("pointerdown", (e) => { if (!panel.hidden && !panel.contains(e.target as Node) && !templateButton.contains(e.target as Node)) closePanel(); }, true);
+// The Templates button. With the tool strip (setting toolStrip) and templates chosen before, a click takes the last one
+// and shows the last ones in the strip; a click while a template is the tool opens the panel (with its search). A long
+// press opens the panel at once. Otherwise a click opens or closes the panel.
+function templateClick() {
+  if (!panel.hidden) return closePanel();
+  const last = recentTemplates[0];
+  if (settings.toolStrip && last && tool.kind !== "template") {
+    setTool({ kind: "template", mol: last.mol });
+    return say(T(`${last.name}: click an atom, a bond or empty space; the Templates button again for all templates.`, `${last.name}: auf ein Atom, eine Bindung oder freie Fläche klicken; nochmals der Vorlagenknopf für alle Vorlagen.`));
+  }
+  void openPanel();
+}
+{
+  let timer: number | undefined, held = false;
+  templateButton.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; held = false; timer = window.setTimeout(() => { held = true; if (panel.hidden) void openPanel(); }, 450); });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) templateButton.addEventListener(ev, () => clearTimeout(timer));
+  templateButton.addEventListener("click", (e) => { if (held) { held = false; e.stopImmediatePropagation(); } }, { capture: true });
+}
+// The templates chosen last (in the panel, or dragged from it), the latest first: the tool strip's choices while a
+// template is the tool (setting toolStrip). For this session.
+const recentTemplates: Template[] = [];
+function rememberTemplate(t: Template) {
+  const n = recentTemplates.findIndex((x) => x.name === t.name);
+  if (n >= 0) recentTemplates.splice(n, 1);
+  recentTemplates.unshift(t);
+  recentTemplates.length = Math.min(recentTemplates.length, 10);
+}
+function templatePicture(t: Template): SVGSVGElement {
+  const s = document.createElementNS(NS, "svg") as SVGSVGElement;
+  s.setAttribute("aria-hidden", "true");
+  const d = paint(t.mol, s), [x0, y0, x1, y1] = d.box, pad = 4;
+  s.setAttribute("viewBox", `${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`);
+  return s;
+}
+// The ring strip: the rings, then the heteroarenes (pyridine, pyrimidine, pyrrole, furan, thiophene …, HETEROARENES) as
+// icons of the same kind, in one row across the window; one of those taken keeps the ring strip (it comes first among
+// the sources).
+{
+  const src = stripSources.find((x) => x.b === ringButton)!, rings = src.items, ringTool = src.is;
+  const isArene = (t: Tool) => t.kind === "template" && !!arenes?.some((a) => a.mol === t.mol);
+  src.row = true;
+  src.is = (t) => ringTool(t) || isArene(t);
+  src.items = () => {
+    if (!arenes) { void loadLibrary().then(() => { if (src.is(tool)) showStrip(); }); return rings(); }
+    return [...rings().map((x) => ({ ...x, checked: x.checked && !isArene(tool) })), ...arenes.map((a) => ({ label: a.label, icon: a.icon, checked: tool.kind === "template" && tool.mol === a.mol,
+      run: () => { setTool({ kind: "template", mol: a.mol }); say(T(`${a.label}: click an atom, a bond or empty space.`, `${a.label}: auf ein Atom, eine Bindung oder freie Fläche klicken.`)); } }))];
+  };
+}
+stripSources.push({ b: templateButton, one: true, is: (t) => t.kind === "template", items: () => recentTemplates.map((t) => ({ label: t.name, picture: templatePicture(t), checked: tool.kind === "template" && tool.mol === t.mol, run: () => { rememberTemplate(t); setTool({ kind: "template", mol: t.mol }); say(T(`${t.name}: click an atom, a bond or empty space.`, `${t.name}: auf ein Atom, eine Bindung oder freie Fläche klicken.`)); } })) });
 
 function saveFile(name?: string) {
   if (!doc.atoms.length) return;

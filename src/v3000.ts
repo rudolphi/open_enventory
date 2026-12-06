@@ -2,7 +2,7 @@
 // charge, radical, mass, map number and R-group; bonds with their type, stereo (CFG) and π ligands (ENDPTS with
 // ATTACH=ALL or ANY on a bond to a star atom: the star becomes the ligand's centre point); superatom S-groups (SUP)
 // taken back into their labels. Every file is read as hostile: counts and sizes are checked.
-import { createGroup } from "./core/edit.ts";
+import { contractSuperatom } from "./core/edit.ts";
 import { isElementSymbol } from "./core/labels.ts";
 import { getKekuleBonds } from "./core/rings.ts";
 import { AROMATIC, HBOND, type Atom, type Bond, type Molecule } from "./core/model.ts";
@@ -115,8 +115,7 @@ export function readMolfileV3000(text: string): Molecule {
     if (g.type !== "SUP" || !g.label || !g.atoms.length) continue;
     const ids = new Set(mol.atoms.flatMap((a, i) => (g.atoms.includes((a as Atom & { tag: number }).tag) ? [i] : [])));
     if (!ids.size) continue;
-    const keep = [...ids].find((i) => mol.bonds.some((b) => b.atoms.includes(i) && !ids.has(b.atoms[0] === i ? b.atoms[1] : b.atoms[0]))) ?? [...ids][0];
-    mol = createGroup(mol, keep, ids, g.label);
+    mol = contractSuperatom(mol, ids, g.label); // a chelating ligand (two bonds to one metal) as an arc, P^N
   }
   return { ...mol, atoms: mol.atoms.map(({ tag: _, ...a }: Atom & { tag?: number }) => a) };
 }

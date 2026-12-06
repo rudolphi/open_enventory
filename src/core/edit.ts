@@ -466,9 +466,14 @@ export function attachTemplate(m: Molecule, t: Molecule, target: { bond?: number
 // Expand Label: atom i becomes the group frag (bond length 1, its first atom the attachment point), turned so the
 // direction `way` (from the group's first atom to the rest of the structure) points at i's neighbour. With no way,
 // the group's first atom's own bonds point away from the neighbour.
+// A group's own atoms (inner) as createGroup lays them: the bond to the rest leaves its first atom to the left. Drawn out
+// with this, a group comes back at the angle it had (OMe bent, not straight on).
+export const LAID: P = [-1, 0];
 export function expandGroup(m: Molecule, i: number, frag: Molecule, way?: P): Molecule {
   if (!frag.atoms.length) return m;
-  const here = pos(m, i), ns = getNeighbours(m, i), f0 = pos(frag, 0);
+  // The rest: along the group's own bond (createGroup's), not one moved onto it from another of its atoms (joins).
+  const ownBond = m.bonds.find((b) => b.atoms.includes(i) && b.joins === undefined), rest = ownBond ? [ownBond.atoms[0] === i ? ownBond.atoms[1] : ownBond.atoms[0]] : [];
+  const here = pos(m, i), ns = [...rest, ...getNeighbours(m, i).filter((j) => !rest.includes(j))], f0 = pos(frag, 0);
   let turn = 0;
   if (ns.length) {
     const toRest = unit(sub(pos(m, ns[0]), here));
@@ -489,20 +494,136 @@ export function expandGroup(m: Molecule, i: number, frag: Molecule, way?: P): Mo
   });
   if (!first.charge) delete atoms[i].charge;
   const map = (j: number) => (j === 0 ? i : base + j - 1);
+  if (first.centre) atoms[i] = { ...atoms[i], centre: { ...first.centre, atoms: first.centre.atoms.map(map) } }; // a grouped π ligand's η point
   const added = frag.atoms.slice(1).map((a, k) => ({ ...a, location: at(place(pos(frag, k + 1))) }));
   const bonds = frag.bonds.map((b) => ({ ...b, atoms: [map(b.atoms[0]), map(b.atoms[1])] as [number, number] }));
-  return { ...m, atoms: [...atoms, ...added], bonds: [...m.bonds, ...bonds] };
+  // Bonds to the rest that belong to another of the group's atoms (createGroup) go back to it.
+  const back = m.bonds.map((b) => {
+    if (b.joins === undefined || !b.atoms.includes(i) || b.joins < 1 || b.joins >= frag.atoms.length) return b;
+    const { joins, ...rest } = b, end = b.atoms[0] === i ? 0 : 1;
+    return { ...rest, atoms: (end === 0 ? [map(joins), b.atoms[1]] : [b.atoms[0], map(joins)]) as [number, number] };
+  });
+  return { ...m, atoms: [...atoms, ...added], bonds: [...back, ...bonds] };
 }
 // Contract Label (Group): the atoms in `group` other than `keep` go, and `keep` (the one bonded to the rest) carries
 // the text. The group stays with the label (inner), laid with its joining bond pointing left, so Ungroup brings it back.
+// Bonds from the group's other atoms to the rest (a group in a chain, R with two bonds) move onto `keep`, each with the
+// atom it belongs to (Bond.joins), so none is lost.
 export function createGroup(m: Molecule, keep: number, group: Set<number>, text: string): Molecule {
-  const members = [keep, ...[...group].filter((i) => i !== keep)];
+  const members = [keep, ...[...group].filter((i) => i !== keep)], index = new Map(members.map((i, k) => [i, k]));
   const outside = getNeighbours(m, keep).find((j) => !group.has(j));
   const k0 = pos(m, keep), turn = outside === undefined ? 0 : Math.PI - Math.atan2(...(([d]) => [d[1], d[0]] as [number, number])([sub(pos(m, outside), k0)]));
   const inner = copyAtoms(m, members);
   const laid: Molecule = { ...inner, atoms: inner.atoms.map((a) => ({ ...a, location: at(rot(sub([a.location[0], a.location[1]], k0), turn)) })) };
-  const out = withAtom(m, keep, { text, inner: laid }, ["shown"]);
+  // An η point kept (a π ligand grouped, its η bond to the metal the bond leaving it) becomes the superatom; its π atoms
+  // are in inner, and Ungroup makes it the η point again.
+  let out = withAtom(m, keep, { text, inner: laid }, ["shown", "centre"]);
+  out = { ...out, bonds: out.bonds.map((b) => {
+    const [x, y] = b.atoms, inX = group.has(x);
+    if (inX === group.has(y)) return b;
+    const g = inX ? x : y;
+    return g === keep ? b : { ...b, atoms: (inX ? [keep, y] : [x, keep]) as [number, number], joins: index.get(g)! };
+  }) };
   return cutAtoms(out, new Set(members.slice(1)), []);
+}
+
+// The two atoms of a group bonded to the rest, when its two bonds leaving it go to one atom outside (a chelating
+// ligand: both donors on one metal); otherwise undefined.
+export function chelateDonors(m: Molecule, group: Set<number>): [number, number] | undefined {
+  const crossing = m.bonds.filter((b) => group.has(b.atoms[0]) !== group.has(b.atoms[1]));
+  if (crossing.length !== 2) return undefined;
+  const inside = crossing.map((b) => (group.has(b.atoms[0]) ? b.atoms[0] : b.atoms[1]));
+  const outside = crossing.map((b) => (group.has(b.atoms[0]) ? b.atoms[1] : b.atoms[0]));
+  return outside[0] === outside[1] && inside[0] !== inside[1] ? [inside[0], inside[1]] : undefined;
+}
+// The chelating ligand a selection grouped by hand stands for: the selection itself when its two outside bonds go to one
+// atom (chelateDonors), or, when they go to two atoms that are both bonded to one metal (only the backbone between the
+// donors was selected), those two as its donors, with all on them that is not the metal's side (their methyls, their
+// H): the ligand is the selection's part of the structure without the metal. Undefined when that is no ligand with
+// exactly two bonds to the metal (the selection is then a repeat unit, as before). A molfile's superatom is read as
+// written (contractSuperatom), never widened.
+export function chelateOf(m: Molecule, group: Set<number>): { donors: [number, number]; group: Set<number> } | undefined {
+  const own = chelateDonors(m, group);
+  if (own) return { donors: own, group };
+  const both = donorsSelected(m, group);
+  if (both) return both;
+  const crossing = m.bonds.filter((b) => group.has(b.atoms[0]) !== group.has(b.atoms[1]));
+  if (crossing.length !== 2) return undefined;
+  const [a, b] = crossing.map((x) => (group.has(x.atoms[0]) ? x.atoms[1] : x.atoms[0]));
+  if (a === b) return undefined;
+  const nbrs = getNeighbourLists(m);
+  const metals = nbrs[a].filter((k) => k !== b && nbrs[b].includes(k) && !group.has(k) && isMetal(m.atoms[k]));
+  if (metals.length !== 1 || isMetal(m.atoms[a]) || isMetal(m.atoms[b])) return undefined;
+  const metal = metals[0], whole = new Set(group), todo = [...group];
+  while (todo.length) for (const j of nbrs[todo.pop()!]) if (j !== metal && !whole.has(j)) { whole.add(j); todo.push(j); }
+  const donors = chelateDonors(m, whole);
+  return donors ? { donors, group: whole } : undefined;
+}
+// A lasso round a chelating ligand often takes its metal too (it sits between the donors) or misses a methyl: with the
+// metal (and an η point) left out, the selection is part of one ligand, the part of the structure reached without
+// passing a metal, that is bonded to one metal by exactly two donors, both selected. The ligand is then all of that part.
+function donorsSelected(m: Molecule, group: Set<number>): { donors: [number, number]; group: Set<number> } | undefined {
+  const sel = [...group].filter((i) => m.atoms[i] && !isMetal(m.atoms[i]) && !m.atoms[i].centre);
+  if (!sel.length) return undefined;
+  const nbrs = getNeighbourLists(m), metal = (i: number) => isMetal(m.atoms[i]) || !!m.atoms[i].centre;
+  const whole = new Set([sel[0]]), todo = [sel[0]];
+  while (todo.length) for (const j of nbrs[todo.pop()!]) if (!metal(j) && !whole.has(j)) { whole.add(j); todo.push(j); }
+  if (sel.some((i) => !whole.has(i))) return undefined;
+  const out = m.bonds.filter((b) => whole.has(b.atoms[0]) !== whole.has(b.atoms[1]));
+  if (out.length !== 2) return undefined;
+  const inside = out.map((b) => (whole.has(b.atoms[0]) ? b.atoms[0] : b.atoms[1])), outside = out.map((b) => (whole.has(b.atoms[0]) ? b.atoms[1] : b.atoms[0]));
+  if (outside[0] !== outside[1] || inside[0] === inside[1] || !isMetal(m.atoms[outside[0]]) || !group.has(inside[0]) || !group.has(inside[1])) return undefined;
+  return { donors: [inside[0], inside[1]], group: whole };
+}
+// Group a chelating ligand: its two donors stay, joined by one bond drawn as an arc (P^N) that holds all the group's
+// atoms (inner, the donors first, as drawn) and its label; the others go. The donors keep their elements; their
+// hydrogens are fixed at none while grouped (the arc is not a real bond), and come back with Ungroup.
+export function createBridge(m: Molecule, donors: [number, number], group: Set<number>, text: string): Molecule {
+  const [d0, d1] = donors, members = [d0, d1, ...[...group].filter((i) => i !== d0 && i !== d1)];
+  const inner = copyAtoms(m, members);
+  let out = withAtom(withAtom(m, d0, { implicitHCount: 0 }, ["text", "inner", "shown"]), d1, { implicitHCount: 0 }, ["text", "inner", "shown"]);
+  out = { ...out, bonds: [...out.bonds, { atoms: [d0, d1], type: 1, inner, ...(text ? { text } : {}) }] };
+  return cutAtoms(out, new Set(members.slice(2)), []);
+}
+// A chelating ligand's name from its donors, for a molfile: P^N.
+export const bridgeLabel = (inner: Molecule) => `${inner.atoms[0]?.label ?? "?"}^${inner.atoms[1]?.label ?? "?"}`;
+// Ungroup a chelating ligand (bond k with inner): its atoms back, placed so its donors sit where they are now and the
+// rest lies on the side away from the metal.
+export function expandBridge(m: Molecule, k: number): Molecule {
+  const b = m.bonds[k], inner = b?.inner;
+  if (!inner || inner.atoms.length < 2) return m;
+  const [d0, d1] = b.atoms, p0 = pos(m, d0), p1 = pos(m, d1), q0 = pos(inner, 0), q1 = pos(inner, 1);
+  const scale = (dist(p0, p1) || 1) / (dist(q0, q1) || 1), turn = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) - Math.atan2(q1[1] - q0[1], q1[0] - q0[0]);
+  let place = (q: P): P => add(p0, mul(rot(sub(q, q0), turn), scale));
+  // The metal: an atom bonded to both donors. The ligand's other atoms go to the other side of the donors' line.
+  const metal = getNeighbours(m, d0).find((j) => j !== d1 && getNeighbours(m, d1).includes(j));
+  const rest = inner.atoms.slice(2).map((_, n) => place(pos(inner, n + 2)));
+  if (metal !== undefined && rest.length) {
+    const axis = sub(p1, p0), mid = mul(rest.reduce((t, q) => add(t, q), [0, 0] as P), 1 / rest.length);
+    if (Math.sign(cross(axis, sub(mid, p0))) === Math.sign(cross(axis, sub(pos(m, metal), p0)))) {
+      const u = unit(axis), mirror = (q: P): P => { const d = sub(q, p0), t = dot(d, u); return add(p0, sub(mul(u, 2 * t), d)); };
+      const before = place;
+      place = (q: P) => mirror(before(q));
+    }
+  }
+  const restore = (i: number, a: Atom): Atom => ({ ...a, location: m.atoms[i].location });
+  const atoms = m.atoms.map((a, i) => (i === d0 ? restore(i, inner.atoms[0]) : i === d1 ? restore(i, inner.atoms[1]) : a));
+  const base = atoms.length, map = (j: number) => (j === 0 ? d0 : j === 1 ? d1 : base + j - 2);
+  const added = inner.atoms.slice(2).map((a, n) => ({ ...a, location: at(place(pos(inner, n + 2))) }));
+  const bonds = [...m.bonds.filter((_, n) => n !== k), ...inner.bonds.map((x) => ({ ...x, atoms: [map(x.atoms[0]), map(x.atoms[1])] as [number, number] }))];
+  return { ...m, atoms: [...atoms, ...added], bonds };
+}
+// A superatom read from a molfile (SUP): a chelating ligand as a bridge (createBridge), any other group as one
+// labelled atom on the atom bonded to the rest (createGroup).
+export function contractSuperatom(m: Molecule, group: Set<number>, text: string): Molecule {
+  const donors = chelateDonors(m, group);
+  if (donors) {
+    // The label written for a ligand without one is its donors (P^N): the arc shows that already.
+    const plain = new Set([`${m.atoms[donors[0]].label}^${m.atoms[donors[1]].label}`, `${m.atoms[donors[1]].label}^${m.atoms[donors[0]].label}`]);
+    return createBridge(m, donors, group, plain.has(text) ? "" : text);
+  }
+  const keep = [...group].find((i) => m.bonds.some((b) => b.atoms.includes(i) && !group.has(b.atoms[0] === i ? b.atoms[1] : b.atoms[0]))) ?? [...group][0];
+  return createGroup(m, keep, group, text);
 }
 
 // ---- Moving, picking, joining ----
@@ -678,7 +799,10 @@ export function setAutoCharges(prev: Molecule, next: Molecule): Molecule {
     const other = m.atoms[b.atoms[0] === i ? b.atoms[1] : b.atoms[0]];
     return other && isMetal(other) ? s : s + (b.type === AROMATIC ? 1.5 : getBondOrder(b.type));
   }, 0);
-  const key = (m: Molecule, i: number) => m.bonds.filter((b) => b.atoms.includes(i)).map((b) => `${b.atoms.join(",")}:${b.type}`).sort().join("|");
+  // An atom's bonds, with whether the atom at the other end is a metal: a neighbour retyped as a metal (a carbon drawn
+  // at the end of a bond, then typed Pd) changes them, so the atom's charge is decided again (P with Me, Me, Ar and
+  // that bond is no P+ once the bond goes to Pd).
+  const key = (m: Molecule, i: number) => m.bonds.filter((b) => b.atoms.includes(i)).map((b) => { const o = m.atoms[b.atoms[0] === i ? b.atoms[1] : b.atoms[0]]; return `${b.atoms.join(",")}:${b.type}:${o && isMetal(o) ? "M" : ""}`; }).sort().join("|");
   let out = next;
   for (let i = 0; i < Math.min(prev.atoms.length, next.atoms.length); i++) {
     const a = next.atoms[i], was = prev.atoms[i];
@@ -688,5 +812,32 @@ export function setAutoCharges(prev: Molecule, next: Molecule): Molecule {
     const now = ruleCharge(a.label, counted(next, i));
     if (now !== (a.charge ?? 0)) out = now ? withAtom(out, i, { charge: now }) : withAtom(out, i, {}, ["charge"]);
   }
-  return out;
+  return withCoordinativeBonds(prev, out, counted);
+}
+// A bond just drawn (or just made one by retyping an end as a metal) from a donor to a metal becomes an any bond
+// (coordinative, the Any bond tool's: dashed, MDL type 8, as open enventory stores coordinative bonds) when the donor
+// already has its neutral valence without it: a phosphine's P with three bonds, an amine's or a pyridine's N, an
+// ether's or water's O. An NH or O with fewer bonds (an amide, an alkoxide) keeps its σ bond, and so do carbon and
+// charged donors. Only single plain bonds; a bond drawn as something else, or one that was there before, is left as it
+// is. The molfile writes such a bond so in any case (mdl.ts decides σ or coordinative by the same valence).
+const DONORS = new Set(["N", "P", "As", "Sb", "O", "S", "Se", "Te"]);
+function withCoordinativeBonds(prev: Molecule, next: Molecule, counted: (m: Molecule, i: number) => number): Molecule {
+  const was = new Set(prev.bonds.map((b) => { const [i, j] = b.atoms, ai = prev.atoms[i], aj = prev.atoms[j]; return `${Math.min(i, j)},${Math.max(i, j)}:${ai && isMetal(ai) ? 1 : 0}${aj && isMetal(aj) ? 1 : 0}`; }));
+  let bonds: Bond[] | undefined;
+  next.bonds.forEach((b, k) => {
+    const [i, j] = b.atoms, ai = next.atoms[i], aj = next.atoms[j];
+    if (!ai || !aj || b.type !== 1 || b.stereo || b.display || b.query || b.inner) return;
+    const mi = isMetal(ai), mj = isMetal(aj);
+    if (mi === mj) return;
+    // Retyping changes labels only: a bond there before with the same metal end is not new.
+    const lo = Math.min(i, j), hi = Math.max(i, j), tag = `${lo},${hi}:${next.atoms[lo] && isMetal(next.atoms[lo]) ? 1 : 0}${next.atoms[hi] && isMetal(next.atoms[hi]) ? 1 : 0}`;
+    if (was.has(tag) && prev.atoms[i]?.label === ai.label && prev.atoms[j]?.label === aj.label) return;
+    const d = mi ? j : i, m = mi ? i : j, donor = next.atoms[d];
+    if (donor.text || donor.centre || donor.charge || donor.radical || !DONORS.has(donor.label)) return;
+    const v = VALENCES[donor.label];
+    if (!v || counted(next, d) < v[0]) return;
+    bonds ??= [...next.bonds];
+    bonds[k] = { type: 1, atoms: [d, m], query: "any", display: "dashed" };
+  });
+  return bonds ? { ...next, bonds } : next;
 }

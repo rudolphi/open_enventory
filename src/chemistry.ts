@@ -246,12 +246,20 @@ export type Residue = { label: string; atoms: number[]; attach: number };
 export function expandResidues(m: Molecule): { mol: Molecule; residues: Residue[] } {
   const residues: Residue[] = [];
   let out = m;
+  // Chelating ligands drawn as an arc between their donors (E.createBridge) first: all their atoms back, listed as a
+  // superatom with both donors bonded to the metal; a ligand without a label is written as its donors, P^N.
+  for (let k = out.bonds.findIndex((b) => b.inner); k >= 0; k = out.bonds.findIndex((b) => b.inner)) {
+    const b = out.bonds[k], inner = b.inner!, base = out.atoms.length;
+    out = E.expandBridge(out, k);
+    if (inner.atoms.length > 2 || inner.bonds.length) residues.push({ label: b.text || E.bridgeLabel(inner), atoms: [b.atoms[0], b.atoms[1], ...Array.from({ length: inner.atoms.length - 2 }, (_, n) => base + n)], attach: b.atoms[0] });
+  }
+  m = out;
   m.atoms.forEach((a, i) => {
     if (!a.text) return;
     const frag = a.inner ?? labelGroup(a.text);
     if (!frag || frag.atoms.length < 2) return;
     const base = out.atoms.length;
-    out = a.inner ? E.expandGroup(out, i, frag) : E.expandGroup(out, i, frag, JOIN);
+    out = a.inner ? E.expandGroup(out, i, frag, E.LAID) : E.expandGroup(out, i, frag, JOIN);
     residues.push({ label: a.text, atoms: [i, ...Array.from({ length: frag.atoms.length - 1 }, (_, k) => base + k)], attach: i });
   });
   return { mol: out, residues };
@@ -274,8 +282,12 @@ export function cleanUp(mol: Molecule, ids?: Set<number>): Molecule {
     // Flat and wide, ring bonds upright, on the 30° grid (as the group's build did it); not one left as drawn, two atoms on one point.
     const stacked = out.some((p, n) => out.some((q, r) => r > n && Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-9));
     const anchor = bonds.find((b) => b.layoutAnchor);
-    let turn = stacked ? 0 : E.getCleanUpRotation({ ...mol, atoms }, frag);
-    if (anchor && !stacked) {
+    // A π ligand bonded to a metal through an η point (an allyl, a benzyl, a Cp) is not turned flat and wide on its own:
+    // the metal and the point stay where they are, so the ligand keeps the turn it was drawn with (its tidied shape laid
+    // onto its old one as well as a turn can), and its η side still faces the metal.
+    const onMetal = mol.atoms.some((a) => a.centre && !a.centre.variable && a.centre.atoms.some((i) => local.has(i)));
+    let turn = stacked ? 0 : onMetal ? fitTurn(frag.map((i) => mol.atoms[i].location), frag.map((i) => atoms[i].location)) : E.getCleanUpRotation({ ...mol, atoms }, frag);
+    if (anchor && !stacked && !onMetal) {
       const [i, j] = anchor.atoms, p = mol.atoms[i].location, q = mol.atoms[j].location;
       const a = atoms[i].location, b = atoms[j].location;
       // Snap the chosen direction to the 30° grid, then keep it on every subsequent cleanup.
@@ -289,6 +301,15 @@ export function cleanUp(mol: Molecule, ids?: Set<number>): Molecule {
     }
   }
   return { ...mol, atoms };
+}
+
+// The turn (degrees) that lays points `now` best onto `was` about their middles (least squares, no mirroring).
+function fitTurn(was: readonly (readonly number[])[], now: readonly (readonly number[])[]): number {
+  const mid = (pts: readonly (readonly number[])[]) => [0, 1].map((d) => pts.reduce((t, p) => t + p[d], 0) / pts.length);
+  const [ax, ay] = mid(was), [bx, by] = mid(now);
+  let sin = 0, cos = 0;
+  was.forEach((p, k) => { const x = p[0] - ax, y = p[1] - ay, u = now[k][0] - bx, v = now[k][1] - by; cos += u * x + v * y; sin += u * y - v * x; });
+  return (Math.atan2(sin, cos) * 180) / Math.PI;
 }
 
 // Explicit hydrogens taken off, as a chemist draws (PubChem's molfiles list every H): each plain H on a heavy atom by a
