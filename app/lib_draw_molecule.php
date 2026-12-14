@@ -864,6 +864,40 @@ function drawComplexExtras(& $im,$extras,$xm,$xb,$ym,$yb,$black,$scale,$format) 
 	}
 }
 
+// where the implicit H of a labelled atom go, as in IUPAC 2008 (Brecher) and ChemDraw: right by default, left when the
+// bonds go only to the right, above or below when bonds go both left and right (e.g. the NH of carbazole: H below)
+function getHydrogenSide(& $molecule,$a) {
+	$atom=$molecule["atoms"][$a];
+	$hasLeft=false;
+	$hasRight=false;
+	$sumY=0;
+	foreach ($atom[NEIGHBOURS]??array() as $b) {
+		$dx=$molecule["atoms"][$b]["x"]-$atom["x"];
+		$dy=$molecule["atoms"][$b]["y"]-$atom["y"];
+		$len=hypot($dx,$dy);
+		if ($len==0) {
+			continue;
+		}
+		if ($dx/$len>0.3) {
+			$hasRight=true;
+		}
+		elseif ($dx/$len<-0.3) {
+			$hasLeft=true;
+		}
+		$sumY+=$dy/$len;
+	}
+	if (!$hasRight) {
+		return "right";
+	}
+	if (!$hasLeft) {
+		return "left";
+	}
+	if (abs($sumY)<0.3) { // bonds all around: keep the default
+		return "right";
+	}
+	return $sumY>0?"below":"above"; // molfile y points up
+}
+
 function getNonmetals() { // everything else in the periodic table is drawn violet, as in VectorMol 2
 	return array("H","D","T","He","B","C","N","O","F","Ne","Si","P","S","Cl","Ar","Ge","As","Se","Br","Kr","Sb","Te","I","Xe","At","Rn");
 }
@@ -1096,13 +1130,16 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 				drawTextWithBG($im,$thisX-$thisW,$thisY-$sup_px,$supText,$thisColor,4,null,atom_font_scale*0.85,$format); // $white
 			}
 			
+			// side of the implicit hydrogens, away from the bonds (plain atom labels only)
+			$hSide=($fullPaint && !$hasText && empty($molecule["atoms"][$a]["assign"]) && $radical==0)?getHydrogenSide($molecule,$a):"right";
+			
 			$thisT.=$molecule["atoms"][$a]["assign"]??"";
 			if ($fullPaint) { // not Cs when assignment is on
 				$iHyd=$molecule["atoms"][$a][ORIG_IMPLICIT_H];
 				if (isset($molecule["att_atom"]) && $molecule["att_atom"]==$a) {
 					$iHyd--;
 				}
-				if ($iHyd>=1) {
+				if ($iHyd>=1 && $hSide=="right") {
 					$thisT.="H";
 				}
 			}
@@ -1143,10 +1180,28 @@ function paintMoleculeIntoImage(& $im,& $colorIndex,$molecule,& $xOffset,$yOffse
 				
 				// tiefgestellt
 				$subText="";
-				if ($iHyd>1) { // Zahl der Hs => sub
+				if ($iHyd>1 && $hSide=="right") { // Zahl der Hs => sub
 					$subText.=$iHyd;
 				}
 				drawTextWithBG($im,$thisX+0.5*$thisW,$thisY+$sub_px,$subText,$thisColor,4,null,atom_font_scale*0.85,$format); // $white
+				
+				// H (and their number) left of, above or below the symbol
+				if ($iHyd>=1 && $hSide!="right") {
+					$countText=($iHyd>1?$iHyd:"");
+					list($hW,$hH)=getTextDimensions("H",atom_font_scale);
+					list($countW)=getTextDimensions($countText,atom_font_scale*0.85);
+					$symbolX=$thisX+$right_text;
+					if ($hSide=="left") { // H2N–
+						$symbolLeft=$symbolX-0.5*$thisW;
+						drawTextWithBG($im,$symbolLeft,$thisY+$sub_px,$countText,$thisColor,6,$colorIndex["transparent"],atom_font_scale*0.85,$format);
+						drawTextWithBG($im,$symbolLeft-($countText===""?0:$countW),$thisY,"H",$thisColor,6,$colorIndex["transparent"],atom_font_scale,$format);
+					}
+					else { // H on its own line under or over the symbol
+						$hY=$thisY+($hSide=="below"?1:-1)*$thisH;
+						drawTextWithBG($im,$symbolX,$hY,"H",$thisColor,5,$colorIndex["transparent"],atom_font_scale,$format);
+						drawTextWithBG($im,$symbolX+0.5*$hW,$hY+$sub_px,$countText,$thisColor,4,$colorIndex["transparent"],atom_font_scale*0.85,$format);
+					}
+				}
 			}
 		}
 		
