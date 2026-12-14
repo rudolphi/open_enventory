@@ -1213,7 +1213,7 @@ WHERE chemical_storage_id=".fixNull($pk).";";
 			$literature_blob_upload=& $_REQUEST["literature_blob"];
 			$literature_mime=& $_REQUEST["literature_mime"];
 		}
-		elseif (count($_FILES["literature_blob_upload"]) && $_FILES["literature_blob_upload"]["error"]==0) { // upload
+		elseif (($_FILES["literature_blob_upload"]["error"]??UPLOAD_ERR_NO_FILE)==UPLOAD_ERR_OK) { // upload
 			/*
 		    [load_molfile] => Array
 			(
