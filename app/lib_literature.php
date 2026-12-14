@@ -160,26 +160,30 @@ function getDataForDOI($doi) {
 		return array();
 	}
 	
-	$my_http_options=$default_http_options;
-	$my_http_options["redirect"]=5;
-	$response=oe_http_get($url,$my_http_options);
-	$body=@$response->getBody();
-	$eff_url=@$response->getEffectiveUrl();
-	$cookies=oe_get_cookies($response);
-	$body=str_replace(array("&nbsp;","&#160;")," ",$body);
-	$body=str_replace(array("&#8224;","&#8225;"),"",$body);
-	//~ die($body);
-	
-	if (is_array($publisher)) foreach (array_keys($publisher) as $code) {
-		$result=$publisher[$code]->readPage($body,$cookies,$eff_url);
-		if (count($result)) {
-			// clean $result
-			$retval["authors"]=trim(str_replace("*","",removeHtmlParts($retval["authors"],"sup"))); // get rid of stars etc
-			$retval["literature_title"]=strip_tags($retval["literature_title"]);
-			if (empty($retval["doi"])) {
-				$retval["doi"]=$doi;
+	// first ask the DOI registry, the publisher's web page only if it does not know the DOI
+	$result=isset($doi)?getDataFromDOIRegistry($doi):array();
+	if (!count($result)) {
+		$my_http_options=$default_http_options;
+		$my_http_options["redirect"]=5;
+		$response=oe_http_get($url,$my_http_options);
+		$body=@$response->getBody();
+		$eff_url=@$response->getEffectiveUrl();
+		$cookies=oe_get_cookies($response);
+		$body=str_replace(array("&nbsp;","&#160;")," ",$body);
+		$body=str_replace(array("&#8224;","&#8225;"),"",$body);
+		//~ die($body);
+		
+		if (is_array($publisher)) foreach (array_keys($publisher) as $code) {
+			$result=$publisher[$code]->readPage($body,$cookies,$eff_url);
+			if (count($result)) {
+				// clean $result
+				$retval["authors"]=trim(str_replace("*","",removeHtmlParts($retval["authors"],"sup"))); // get rid of stars etc
+				$retval["literature_title"]=strip_tags($retval["literature_title"]);
+				if (empty($retval["doi"])) {
+					$retval["doi"]=$doi;
+				}
+				break;
 			}
-			break;
 		}
 	}
 	// find sci_journal_id for title or abbrev
